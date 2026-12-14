@@ -1,0 +1,129 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE } from '../config/site';
+import { DATA_AUDIT_DATE, DATA_YEAR } from '../data/solar-data';
+
+const contactLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ContactPage',
+  name: `Contact ${SITE.name}`,
+  url: `${SITE.url}/contact/`,
+  mainEntity: {
+    '@type': 'Organization',
+    name: SITE.name,
+    url: SITE.url,
+    email: SITE.email,
+  },
+};
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE.url}/` },
+    { '@type': 'ListItem', position: 2, name: 'Contact', item: `${SITE.url}/contact/` },
+  ],
+};
+---
+
+<BaseLayout
+  title={`Contact ${SITE.name} | Data Corrections & Support`}
+  description="Contact WattReturn for 2026 city electricity tariff updates, balcony solar rule corrections, hardware spec revisions, or embed support."
+  jsonLd={[contactLd, breadcrumbLd]}
+  hideNextSteps={true}
+>
+  <section class="mx-auto max-w-3xl px-4 sm:px-6 py-10 sm:py-14 space-y-8" data-track-sec="contact">
+    <header class="space-y-3">
+      <span class="inline-block rounded-full px-3 py-1 font-mono text-[11px] font-bold" style="background:#E9F9DF;color:#0E4F3C;">
+        DIRECT EDITORIAL DESK · AUDITED {DATA_AUDIT_DATE}
+      </span>
+      <h1 class="font-display text-3xl sm:text-4xl font-extrabold tracking-[-0.03em]" style="color:#0E4F3C;">
+        Contact {SITE.name}
+      </h1>
+      <p class="text-base leading-relaxed" style="color:#48635A;">
+        Need a city added to our 32-city PVGIS atlas, a {DATA_YEAR} residential electricity tariff updated, a local
+        balcony-solar rebate cited, or a battery datasheet revised? Email our editorial desk directly; every verified
+        source update is audited weekly.
+      </p>
+    </header>
+
+    <div class="rounded-[24px] p-6 sm:p-7 border space-y-4" style="background:#0E4F3C;color:#FFFFFF;border-color:#09382A;">
+      <div class="font-mono text-xs uppercase tracking-wider" style="color:#9FE870;">Primary Email</div>
+      <div class="font-display text-2xl sm:text-3xl font-extrabold">
+        <a href={`mailto:${SITE.email}`} class="underline decoration-[#9FE870] underline-offset-4 text-white">
+          {SITE.email}
+        </a>
+      </div>
+      <p class="text-xs sm:text-sm leading-relaxed" style="color:rgba(255,255,255,0.84);">
+        Typical response window: 2 business days for tariff corrections, Solarpaket I / Enedis CACSI / Utah HB 340
+        policy notes, and publisher iframe embed questions. WattReturn is strictly a browser-local research calculator:
+        we do not sell solar installations or broker personal lead data.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div class="rounded-[20px] p-5 border space-y-2.5" style="background:#F2F7F5;border-color:rgba(14,79,60,0.1);">
+        <h2 class="font-display text-base font-extrabold" style="color:#0E4F3C;">City &amp; Tariff Corrections</h2>
+        <ul class="list-disc pl-4 space-y-1.5 text-xs leading-relaxed" style="color:#48635A;">
+          <li>City name, country code (DE / AT / CH / FR / JP / US / UK / ES), and postal region.</li>
+          <li>Current {DATA_YEAR} retail kWh rate (e.g., €0.36/kWh, ¥37/kWh, or $0.38/kWh) with utility tariff link.</li>
+          <li>Active municipal rebate program (Berlin IBB SolarPLUS, Munich FKG, Baden-Württemberg city grants).</li>
+        </ul>
+      </div>
+
+      <div class="rounded-[20px] p-5 border space-y-2.5" style="background:#F2F7F5;border-color:rgba(14,79,60,0.1);">
+        <h2 class="font-display text-base font-extrabold" style="color:#0E4F3C;">Hardware Spec Updates</h2>
+        <ul class="list-disc pl-4 space-y-1.5 text-xs leading-relaxed" style="color:#48635A;">
+          <li>Manufacturer and exact model revision (Anker SOLIX, EcoFlow, Zendure, Jackery, BLUETTI, or new kits).</li>
+          <li>Official datasheet URL confirming MPPT count, max solar input (W), base/max LFP kWh, and IP rating.</li>
+          <li>Smart-meter zero-export compatibility (Shelly Pro 3EM, Ecotracker IR, MQTT, or Smart Plugs).</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="rounded-[20px] bg-white p-5 sm:p-6 border space-y-3 overflow-x-auto" style="border-color:rgba(14,79,60,0.12);">
+      <h2 class="font-display text-lg font-extrabold" style="color:#0E4F3C;">Support Scope &amp; Review Cadence ({DATA_YEAR})</h2>
+      <table class="w-full text-left text-xs border-collapse">
+        <thead>
+          <tr class="border-b font-mono uppercase tracking-wider" style="border-color:rgba(14,79,60,0.14);color:#708A81;">
+            <th class="py-2 pr-3">Inquiry Type</th>
+            <th class="py-2 pr-3">Target SLA</th>
+            <th class="py-2">What to Include</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y" style="border-color:rgba(14,79,60,0.08);color:#48635A;">
+          <tr>
+            <td class="py-2.5 pr-3 font-semibold" style="color:#0D2920;">Tariff or Grid Rule Fix</td>
+            <td class="py-2.5 pr-3 font-mono">48 hours</td>
+            <td class="py-2.5">City slug + official utility/regulator URL (MaStR, Enedis, METI, state PUC)</td>
+          </tr>
+          <tr>
+            <td class="py-2.5 pr-3 font-semibold" style="color:#0D2920;">Hardware Datasheet Revision</td>
+            <td class="py-2.5 pr-3 font-mono">3–5 days</td>
+            <td class="py-2.5">Official spec PDF + verified street price range in EUR, USD, or JPY</td>
+          </tr>
+          <tr>
+            <td class="py-2.5 pr-3 font-semibold" style="color:#0D2920;">Embed Widget / Read-Only MCP</td>
+            <td class="py-2.5 pr-3 font-mono">2–3 days</td>
+            <td class="py-2.5">Target domain or MCP client details (endpoint: <code>/mcp</code>, widget: <code>/?embed=1</code>)</td>
+          </tr>
+          <tr>
+            <td class="py-2.5 pr-3 font-semibold" style="color:#0D2920;">Privacy &amp; Editorial Disclosure</td>
+            <td class="py-2.5 pr-3 font-mono">48 hours</td>
+            <td class="py-2.5">Reference page URL and specific question on zero-signup local processing</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="rounded-[20px] bg-white p-5 border flex flex-wrap items-center justify-between gap-3" style="border-color:rgba(14,79,60,0.12);">
+      <span class="text-xs font-semibold" style="color:#48635A;">Related documentation &amp; legal notices:</span>
+      <div class="flex flex-wrap gap-3 text-xs font-bold">
+        <a href="/about/" class="underline" style="color:#0E4F3C;">About &amp; Methodology</a>
+        <a href="/privacy/" class="underline" style="color:#0E4F3C;">Privacy</a>
+        <a href="/terms/" class="underline" style="color:#0E4F3C;">Terms</a>
+        <a href="/refund/" class="underline" style="color:#0E4F3C;">Disclosure / Refund</a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

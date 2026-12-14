@@ -1,0 +1,563 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SITE } from '../../config/site';
+import {
+  COMPARE_PAGES,
+  DATA_AUDIT_DATE,
+  DATA_YEAR,
+  HARDWARE_BY_SLUG,
+  LOCALIZED_COMPARES,
+  computeSolarPayback,
+  formatMoney,
+  formatTariff,
+  type ComparePageSpec,
+  type OrientationKey,
+  type SystemKey,
+} from '../../data/solar-data';
+
+export function getStaticPaths() {
+  return COMPARE_PAGES.map((cmp) => ({
+    params: { slug: cmp.slug },
+    props: { cmp },
+  }));
+}
+
+interface Props {
+  cmp: ComparePageSpec;
+}
+
+const { cmp } = Astro.props;
+const left = HARDWARE_BY_SLUG[cmp.leftSlug];
+const right = HARDWARE_BY_SLUG[cmp.rightSlug];
+const winner = HARDWARE_BY_SLUG[cmp.winnerSlug];
+const runnerUp = cmp.winnerSlug === cmp.leftSlug ? right : left;
+
+// Guarantee rendered <title> stays <= 60 chars even with BaseLayout suffix rule
+const buildSafeTitle = (raw: string): string => {
+  if (raw.includes(SITE.name)) return raw.slice(0, 60);
+  if (raw.length > 48 && raw.length <= 60) return raw;
+  if (raw.length <= 47) return `${raw} | ${SITE.name}`;
+  return `${left.brand} vs ${right.brand} (${DATA_YEAR}) | ${SITE.name}`;
+};
+const pageTitle = buildSafeTitle(cmp.title);
+const pageDesc = cmp.metaDesc.length <= 158 ? cmp.metaDesc : cmp.metaDesc.slice(0, 155) + '…';
+
+// Parse preset URL to compute a real live 2026 payback benchmark for this comparison
+const parsedPreset = new URL(cmp.presetUrl, SITE.url);
+const presetCity = parsedPreset.searchParams.get('city') || 'berlin';
+const presetSystem = (parsedPreset.searchParams.get('system') || 'balcony2000_bat32') as SystemKey;
+const presetOrient = (parsedPreset.searchParams.get('orient') || 'south') as OrientationKey;
+
+const benchmark = computeSolarPayback({
+  citySlug: presetCity,
+  systemKey: presetSystem,
+  orientation: presetOrient,
+});
+const bareBaseline = computeSolarPayback({
+  citySlug: presetCity,
+  systemKey: 'balcony800',
+  orientation: presetOrient,
+});
+
+const specRows = [
+  { label: 'Flagship Model', l: left.flagshipModel, r: right.flagshipModel },
+  { label: 'Street Price (EU)', l: left.priceEur, r: right.priceEur },
+  { label: 'Street Price (US / JP)', l: `${left.priceUsd} / ${left.priceJpy}`, r: `${right.priceUsd} / ${right.priceJpy}` },
+  { label: 'Max Solar Input', l: `${left.maxSolarInputW} W`, r: `${right.maxSolarInputW} W` },
+  { label: 'Independent MPPTs', l: `${left.mpptCount} MPPTs`, r: `${right.mpptCount} MPPTs` },
+  { label: 'Base / Max Battery', l: `${left.baseBatteryKwh} kWh (up to ${left.maxBatteryKwh} kWh)`, r: `${right.baseBatteryKwh} kWh (up to ${right.maxBatteryKwh} kWh)` },
+  { label: 'AC Output', l: `${left.acOutputW} W`, r: `${right.acOutputW} W` },
+  { label: 'Weather Rating (IP)', l: left.ipRating, r: right.ipRating },
+  { label: 'Cold-Weather LFP Heating', l: left.coldWeatherHeating ? 'Yes (Self-heating)' : 'No (Indoor charging)', r: right.coldWeatherHeating ? 'Yes (Self-heating)' : 'No (Indoor charging)' },
+  { label: 'Smart Meter / Zero-Export', l: left.smartMeterSupport, r: right.smartMeterSupport },
+  { label: 'Warranty', l: `${left.warrantyYears} years`, r: `${right.warrantyYears} years` },
+];
+
+const relatedCompares = COMPARE_PAGES.filter((c) => c.slug !== cmp.slug).slice(0, 3);
+
+// Bidirectional hreflang + localized counterpart links for comparisons with native DE/FR/JA editions
+const localizedCounterparts = LOCALIZED_COMPARES.filter((lc) => lc.enSlug === cmp.slug).map((lc) => ({
+  locale: lc.locale,
+  path:
+    lc.locale === 'de'
+      ? `/de/vergleich/${lc.slug}/`
+      : lc.locale === 'fr'
+        ? `/fr/comparatif/${lc.slug}/`
+        : `/ja/compare/${lc.slug}/`,
+  pillLabel:
+    lc.locale === 'de'
+      ? 'DE: Auf Deutsch lesen →'
+      : lc.locale === 'fr'
+        ? 'FR : Lire en français →'
+        : 'JA: 日本語で読む →',
+}));
+
+const hreflangLinks =
+  localizedCounterparts.length > 0
+    ? [
+        { lang: 'en', href: `${SITE.url}/compare/${cmp.slug}/` },
+        { lang: 'x-default', href: `${SITE.url}/compare/${cmp.slug}/` },
+        ...localizedCounterparts.map((lc) => ({
+          lang: lc.locale,
+          href: `${SITE.url}${lc.path}`,
+        })),
+      ]
+    : undefined;
+
+const faqs = [
+  {
+    q: `Between ${left.brand} and ${right.brand}, which one wins in ${DATA_YEAR}?`,
+    a: `${cmp.winnerHeadline} ${cmp.verdictSummary}`,
+  },
+  {
+    q: `How do ${left.brand} and ${right.brand} compare on solar input and battery expansion?`,
+    a: `${left.brand} (${left.flagshipModel}) accepts up to ${left.maxSolarInputW}W across ${left.mpptCount} MPPTs with ${left.baseBatteryKwh}–${left.maxBatteryKwh} kWh LFP storage. ${right.brand} (${right.flagshipModel}) accepts up to ${right.maxSolarInputW}W across ${right.mpptCount} MPPTs with ${right.baseBatteryKwh}–${right.maxBatteryKwh} kWh capacity.`,
+  },
+  {
+    q: `When should I walk away from both ${left.brand} and ${right.brand}?`,
+    a: cmp.walkAwayRule,
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: cmp.h1,
+    description: pageDesc,
+    datePublished: DATA_AUDIT_DATE,
+    dateModified: DATA_AUDIT_DATE,
+    author: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+    publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+    mainEntityOfPage: `${SITE.url}/compare/${cmp.slug}/`,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE.url}/` },
+      { '@type': 'ListItem', position: 2, name: 'Compare Kits', item: `${SITE.url}/compare/` },
+      { '@type': 'ListItem', position: 3, name: `${left.brand} vs ${right.brand}`, item: `${SITE.url}/compare/${cmp.slug}/` },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+
+const nextSteps = [
+  {
+    href: cmp.presetUrl,
+    label: 'Live Payback Test',
+    title: `Simulate ${benchmark.city.name} ROI Live`,
+    desc: `Pre-loaded with ${benchmark.system.label.en} at ${formatTariff(benchmark.tariffLocal, benchmark.currency.code)}.`,
+  },
+  {
+    href: `/cities/${benchmark.city.slug}/`,
+    label: 'City Breakdown',
+    title: `${benchmark.city.name} 6-Tier Solar Matrix`,
+    desc: 'Compare bare 880Wp panels against 1.6 kWh and 3.2 kWh storage.',
+  },
+  {
+    href: '/compare/',
+    label: 'All 5 Brands',
+    title: 'Full 2026 Hardware Matrix',
+    desc: 'View Anker SOLIX, EcoFlow, Zendure, Jackery, and BLUETTI side by side.',
+  },
+];
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDesc}
+  hreflangLinks={hreflangLinks}
+  pageType="compare-detail"
+  jsonLd={jsonLd}
+  nextSteps={nextSteps}
+>
+  <div class="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10 space-y-10">
+    <!-- Breadcrumb -->
+    <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-2 text-xs font-medium" style="color: var(--ink-muted);">
+      <a href="/" class="hover:underline">Home</a>
+      <span>/</span>
+      <a href="/compare/" class="hover:underline">Compare Kits</a>
+      <span>/</span>
+      <span class="font-semibold" style="color: var(--ink-primary);">{left.brand} vs {right.brand}</span>
+    </nav>
+
+    <!-- Winner-First Verdict Hero Box (#0E4F3C Nordic Forest Green + #9FE870 Lime Badge) -->
+    <section
+      data-track-sec="compare_winner_hero"
+      class="rounded-[24px] p-6 sm:p-9 text-white shadow-[var(--shadow-hero)]"
+      style="background: linear-gradient(135deg, #0E4F3C 0%, #09382A 100%);"
+    >
+      <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+        <span class="rounded-full px-3.5 py-1 uppercase tracking-wider" style="background: #9FE870; color: #09382A;">
+          Winner-First Verdict · Edge: {winner.brand}
+        </span>
+        <span class="rounded-full px-3 py-1 font-mono" style="background: rgba(255,255,255,0.12); color: #E9F9DF;">
+          Audited {DATA_AUDIT_DATE}
+        </span>
+        {localizedCounterparts.map((lc) => (
+          <a
+            href={lc.path}
+            class="rounded-full px-3 py-1 transition hover:bg-white/25"
+            style="background: rgba(255,255,255,0.16); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.28);"
+          >
+            {lc.pillLabel}
+          </a>
+        ))}
+      </div>
+
+      <h1 class="mt-4 font-display text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.08]">
+        {cmp.h1}
+      </h1>
+
+      <p class="mt-3 text-base sm:text-lg font-bold leading-snug" style="color: #9FE870;">
+        {cmp.winnerHeadline}
+      </p>
+
+      <p class="mt-2.5 max-w-3xl text-sm sm:text-base leading-relaxed" style="color: #D7EBE3;">
+        {cmp.verdictSummary}
+      </p>
+
+      <!-- Dual Immediate Winner-First CTAs -->
+      <div class="mt-6 flex flex-wrap items-center gap-3">
+        <a
+          href={`/api/go?p=${winner.slug}&pos=cmp_${cmp.slug}_hero`}
+          target="_blank"
+          rel="sponsored nofollow noopener"
+          class="ui-btn-primary spring-press inline-flex items-center gap-2 px-5 py-3 text-sm"
+        >
+          Check {winner.brand} Price ({winner.priceEur}) →
+        </a>
+        <a
+          href={`/api/go?p=${runnerUp.slug}&pos=cmp_${cmp.slug}_hero`}
+          target="_blank"
+          rel="sponsored nofollow noopener"
+          class="rounded-full px-5 py-3 text-sm font-bold transition hover:bg-white/20"
+          style="background: rgba(255,255,255,0.14); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.22);"
+        >
+          Check {runnerUp.brand} Price ({runnerUp.priceEur}) →
+        </a>
+        <a
+          href={cmp.presetUrl}
+          class="text-xs font-bold underline underline-offset-4 ml-1"
+          style="color: #E9F9DF;"
+        >
+          Simulate Payback Live →
+        </a>
+      </div>
+
+      <p class="mt-4 text-[11px]" style="color: #B7D9CC;">
+        FTC disclosure: Outbound store links route via <code class="font-mono">/api/go</code> and may earn WattReturn a commission at zero extra cost to you.
+      </p>
+    </section>
+
+    <!-- Side-by-Side Spec Matrix -->
+    <section data-track-sec="compare_spec_matrix" class="space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 class="font-display text-2xl sm:text-3xl font-bold" style="color: var(--ink-primary);">
+            Side-by-Side {DATA_YEAR} Hardware Spec Matrix
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            Direct comparison of {left.brand} ({left.flagshipModel}) against {right.brand} ({right.flagshipModel}).
+          </p>
+        </div>
+        <code class="rounded-full px-3 py-1 font-mono text-xs" style="background: var(--bg-mist); color: var(--forest);">
+          {left.slug} vs {right.slug}
+        </code>
+      </div>
+
+      <div class="overflow-x-auto rounded-[18px] border shadow-[var(--shadow-soft)]" style="border-color: var(--border-subtle); background: #FFFFFF;">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: var(--bg-mist); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3.5 font-bold" style="color: var(--ink-secondary);">Specification</th>
+              <th class="px-4 py-3.5 font-bold" style="color: var(--ink-primary);">
+                {left.brand}
+                {cmp.winnerSlug === left.slug && (
+                  <span class="ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold" style="background: #9FE870; color: #09382A;">
+                    Winner
+                  </span>
+                )}
+              </th>
+              <th class="px-4 py-3.5 font-bold" style="color: var(--ink-primary);">
+                {right.brand}
+                {cmp.winnerSlug === right.slug && (
+                  <span class="ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold" style="background: #9FE870; color: #09382A;">
+                    Winner
+                  </span>
+                )}
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {specRows.map((row) => (
+              <tr class="hover:bg-[#F9FCFB]">
+                <td class="px-4 py-3 font-semibold" style="color: var(--ink-secondary);">{row.label}</td>
+                <td class="px-4 py-3 font-mono text-xs sm:text-sm" style="color: var(--ink-primary);">{row.l}</td>
+                <td class="px-4 py-3 font-mono text-xs sm:text-sm" style="color: var(--ink-primary);">{row.r}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Scenario-by-Scenario Winner Table -->
+    <section data-track-sec="compare_scenarios" class="space-y-4">
+      <div>
+        <h2 class="font-display text-2xl sm:text-3xl font-bold" style="color: var(--ink-primary);">
+          Scenario-by-Scenario Winner Table
+        </h2>
+        <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+          Pick the exact household profile that matches your apartment, breaker-panel access, and electricity tariff.
+        </p>
+      </div>
+
+      <div class="overflow-x-auto rounded-[18px] border" style="border-color: var(--border-subtle); background: #FFFFFF;">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: var(--bg-mist); color: var(--ink-secondary); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3 font-bold">Real-World Household Scenario</th>
+              <th class="px-4 py-3 font-bold">Winner</th>
+              <th class="px-4 py-3 font-bold">Why It Wins</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {cmp.scenarios.map((sc) => {
+              const isSkip = sc.winner.toLowerCase().includes('skip');
+              return (
+                <tr class="hover:bg-[#F9FCFB]">
+                  <td class="px-4 py-3.5 font-semibold" style="color: var(--ink-primary);">{sc.label}</td>
+                  <td class="px-4 py-3.5 whitespace-nowrap">
+                    <span
+                      class="rounded-full px-2.5 py-1 text-xs font-extrabold"
+                      style={isSkip ? 'background: #FEF3C7; color: #92400E;' : 'background: #E9F9DF; color: #09382A;'}
+                    >
+                      {sc.winner}
+                    </span>
+                  </td>
+                  <td class="px-4 py-3.5 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-secondary);">
+                    {sc.reason}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Real 2026 Payback Math Benchmark (Computed Live) -->
+    <section
+      data-track-sec="compare_payback_benchmark"
+      class="rounded-[20px] p-6 sm:p-8 space-y-4"
+      style="background: var(--bg-mist); border: 1px solid var(--border-subtle);"
+    >
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="font-display text-xl sm:text-2xl font-bold" style="color: var(--ink-primary);">
+            Real {DATA_YEAR} Payback Math ({benchmark.city.name} Benchmark)
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            Modeled in <strong>{benchmark.city.name}</strong> ({benchmark.city.yieldPerKwp.toLocaleString('en-US')} kWh/kWp, {formatTariff(benchmark.tariffLocal, benchmark.currency.code)}, {benchmark.orientation.label.en}, 58% daytime usage):
+          </p>
+        </div>
+        <a href={cmp.presetUrl} class="ui-btn-primary px-4 py-2 text-xs">
+          Open This Preset in Simulator →
+        </a>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="rounded-2xl bg-white p-4 border" style="border-color: var(--border-subtle);">
+          <div class="text-xs font-semibold uppercase tracking-wider" style="color: var(--ink-muted);">
+            {benchmark.system.label.en}
+          </div>
+          <div class="mt-1 font-mono text-2xl font-extrabold tabular-nums" style="color: var(--forest);">
+            {benchmark.paybackYears.toFixed(1)} yrs
+          </div>
+          <div class="mt-1 text-xs" style="color: var(--ink-secondary);">
+            Est. kit {formatMoney(benchmark.upfrontCostLocal, benchmark.currency.code)} · saves {formatMoney(Math.round(benchmark.year1SavingsLocal), benchmark.currency.code)}/yr · 10-yr net <strong class="font-mono">{formatMoney(benchmark.tenYearNetLocal, benchmark.currency.code)}</strong>.
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-white p-4 border" style="border-color: var(--border-subtle);">
+          <div class="text-xs font-semibold uppercase tracking-wider" style="color: var(--ink-muted);">
+            Bare 880Wp Baseline
+          </div>
+          <div class="mt-1 font-mono text-2xl font-extrabold tabular-nums" style="color: var(--ink-primary);">
+            {bareBaseline.paybackYears.toFixed(1)} yrs
+          </div>
+          <div class="mt-1 text-xs" style="color: var(--ink-secondary);">
+            Est. kit {formatMoney(bareBaseline.upfrontCostLocal, benchmark.currency.code)} · saves {formatMoney(Math.round(bareBaseline.year1SavingsLocal), benchmark.currency.code)}/yr · 10-yr net <strong class="font-mono">{formatMoney(bareBaseline.tenYearNetLocal, benchmark.currency.code)}</strong>.
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-white p-4 border" style="border-color: var(--border-subtle);">
+          <div class="text-xs font-semibold uppercase tracking-wider" style="color: var(--ink-muted);">
+            Marginal Battery Check
+          </div>
+          <div class="mt-1 font-mono text-2xl font-extrabold tabular-nums" style="color: var(--forest);">
+            {benchmark.batteryComparison.hasBattery ? `${benchmark.batteryComparison.marginalPaybackYears.toFixed(1)} yrs` : 'No Battery'}
+          </div>
+          <div class="mt-1 text-xs" style="color: var(--ink-secondary);">
+            Extra storage cost {formatMoney(benchmark.batteryComparison.extraCostLocal, benchmark.currency.code)} · 10-yr battery delta <strong class="font-mono">{benchmark.batteryComparison.tenYearDeltaLocal >= 0 ? '+' : ''}{formatMoney(benchmark.batteryComparison.tenYearDeltaLocal, benchmark.currency.code)}</strong>.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pros, Cons & Individual "Who Should Skip" Cards -->
+    <section data-track-sec="compare_pros_cons" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {[left, right].map((kit) => {
+        const isWin = kit.slug === cmp.winnerSlug;
+        return (
+          <article
+            class="rounded-[20px] p-6 bg-white border flex flex-col justify-between gap-5 shadow-[var(--shadow-soft)]"
+            style={`border-color: ${isWin ? '#0E4F3C' : 'var(--border-subtle)'};`}
+          >
+            <div class="space-y-4">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span
+                    class="rounded-full px-2.5 py-0.5 text-[11px] font-extrabold"
+                    style={isWin ? 'background: #9FE870; color: #09382A;' : 'background: #F2F7F5; color: #0E4F3C;'}
+                  >
+                    {isWin ? `Winner · ${kit.badge}` : kit.badge}
+                  </span>
+                  <h2 class="mt-2 font-display text-2xl font-bold" style="color: var(--ink-primary);">
+                    {kit.brand} ({kit.flagshipModel})
+                  </h2>
+                </div>
+                <span class="font-mono text-xs font-bold whitespace-nowrap" style="color: var(--forest);">
+                  {kit.priceEur}
+                </span>
+              </div>
+
+              <p class="text-sm leading-relaxed" style="color: var(--ink-secondary);">
+                {kit.summary}
+              </p>
+
+              <div class="space-y-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider" style="color: var(--forest);">
+                  Key Strengths
+                </h3>
+                <ul class="space-y-1.5 text-sm" style="color: var(--ink-primary);">
+                  {kit.pros.map((p) => (
+                    <li class="flex gap-2">
+                      <span class="font-bold" style="color: #0E4F3C;">✓</span>
+                      <span>{p}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div class="space-y-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider" style="color: #991B1B;">
+                  Real Trade-Offs
+                </h3>
+                <ul class="space-y-1.5 text-sm" style="color: var(--ink-secondary);">
+                  {kit.cons.map((c) => (
+                    <li class="flex gap-2">
+                      <span class="font-bold" style="color: #B45309;">–</span>
+                      <span>{c}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div class="rounded-xl p-3.5 text-xs leading-relaxed" style="background: #FFFBF0; border: 1px solid #FCD34D; color: #78350F;">
+                <strong>Who should skip {kit.brand}:</strong> {kit.whoShouldSkip}
+              </div>
+            </div>
+
+            <a
+              href={`/api/go?p=${kit.slug}&pos=cmp_${cmp.slug}_card`}
+              target="_blank"
+              rel="sponsored nofollow noopener"
+              class={`w-full text-center py-3 px-4 text-xs font-extrabold ${isWin ? 'ui-btn-primary' : 'ui-btn-forest'}`}
+            >
+              Check {kit.brand} Official Pricing →
+            </a>
+          </article>
+        );
+      })}
+    </section>
+
+    <!-- Explicit "When to Walk Away From Both" Block -->
+    <section
+      data-track-sec="compare_walk_away"
+      class="rounded-[20px] p-6 sm:p-7 space-y-2.5"
+      style="background: #FFFBF0; border: 1.5px solid #F59E0B;"
+    >
+      <div class="inline-block rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wider" style="background: #FEF3C7; color: #92400E;">
+        When to Walk Away From Both
+      </div>
+      <h2 class="font-display text-xl sm:text-2xl font-bold" style="color: #78350F;">
+        Skip Both {left.brand} and {right.brand} If This Applies to You
+      </h2>
+      <p class="text-sm sm:text-base leading-relaxed font-medium" style="color: #451A03;">
+        {cmp.walkAwayRule}
+      </p>
+      <div class="pt-2 flex flex-wrap gap-4 text-xs font-bold">
+        <a href={cmp.presetUrl} class="underline underline-offset-4" style="color: #92400E;">
+          Verify with your exact tariff in the simulator →
+        </a>
+        <a href="/resources/battery-vs-no-battery-800w-payback/" class="underline underline-offset-4" style="color: #92400E;">
+          Read our Battery vs No-Battery Payback Math →
+        </a>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section data-track-sec="compare_faq" class="space-y-3">
+      <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+        {left.brand} vs {right.brand} FAQ
+      </h2>
+      {faqs.map((f) => (
+        <details class="rounded-2xl bg-white p-5 border" style="border-color: var(--border-subtle);" open>
+          <summary class="cursor-pointer font-display text-base font-bold list-none flex items-center justify-between gap-2" style="color: var(--ink-primary);">
+            <span>{f.q}</span>
+            <span class="font-mono text-xs" style="color: var(--forest);">+</span>
+          </summary>
+          <p class="mt-2 text-sm leading-relaxed" style="color: var(--ink-secondary);">{f.a}</p>
+        </details>
+      ))}
+    </section>
+
+    <!-- Related Comparisons -->
+    <section data-track-sec="compare_related" class="space-y-4">
+      <h2 class="font-display text-xl font-bold" style="color: var(--ink-primary);">
+        More {DATA_YEAR} Head-to-Head Comparisons
+      </h2>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {relatedCompares.map((rc) => (
+          <a
+            href={`/compare/${rc.slug}/`}
+            class="rounded-2xl p-5 border transition hover:border-[#0E4F3C]"
+            style="background: var(--bg-mist); border-color: var(--border-subtle);"
+          >
+            <div class="font-mono text-[11px] font-bold uppercase" style="color: var(--forest);">
+              {HARDWARE_BY_SLUG[rc.leftSlug]?.brand} vs {HARDWARE_BY_SLUG[rc.rightSlug]?.brand}
+            </div>
+            <div class="mt-1.5 font-display text-base font-bold leading-snug" style="color: var(--ink-primary);">
+              {rc.h1}
+            </div>
+            <div class="mt-2 text-xs font-bold" style="color: var(--forest);">
+              Read Verdict →
+            </div>
+          </a>
+        ))}
+      </div>
+    </section>
+  </div>
+</BaseLayout>

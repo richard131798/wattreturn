@@ -1,0 +1,62 @@
+# WattReturn
+
+> Free 2026 Balcony Solar & Battery Payback Calculator across 32 Cities (EN / DE / FR / JA). Models 800W AC inverter clipping, EU JRC PVGIS 5.3 12-month seasonal yield curves, and honest marginal Battery vs No-Battery ROI with zero signup.
+
+## Interactive Simulators (Zero Signup, Browser-Local)
+- [English Simulator](https://wattreturn.com/): Global balcony solar & battery payback calculator with 10-year cashflow ledger, CSV export, and `?embed=1` iframe widget support
+- [Deutsch: Balkonkraftwerk Rechner](https://wattreturn.com/de/): Solarpaket I (800W AC / 2,000Wp DC) simulator for Germany, Austria & Switzerland
+- [Français: Simulateur Kit Solaire](https://wattreturn.com/fr/): Plug-and-play balcony solar ROI modeled at 2026 EDF Tarif Bleu & Enedis CACSI rules
+- [日本語: ポータブル電源・太陽光試算](https://wattreturn.com/ja/): Off-grid 100V portable power station + folding solar payback & disaster backup calculator
+- Embeddable Widget: Append `?embed=1` to any simulator URL (e.g., `https://wattreturn.com/?city=berlin&system=balcony2000_bat32&embed=1`)
+
+## 32-City PVGIS Solar & Tariff Atlas (English)
+- [32-City Solar Atlas Hub](https://wattreturn.com/cities/): Pre-computed 2026 payback across 8 countries in native currencies (`EUR`, `USD`, `JPY`, `GBP`, `CHF`)
+- Germany / Austria / Switzerland (13 cities): `/cities/berlin/`, `/cities/munich/`, `/cities/hamburg/`, `/cities/cologne/`, `/cities/frankfurt/`, `/cities/stuttgart/`, `/cities/dusseldorf/`, `/cities/leipzig/`, `/cities/freiburg/`, `/cities/nuremberg/`, `/cities/vienna/`, `/cities/zurich/`, `/cities/graz/`
+- France (6 cities): `/cities/paris/`, `/cities/lyon/`, `/cities/marseille/`, `/cities/toulouse/`, `/cities/bordeaux/`, `/cities/lille/`
+- Japan (5 cities): `/cities/tokyo/`, `/cities/osaka/`, `/cities/nagoya/`, `/cities/fukuoka/`, `/cities/sapporo/`
+- United States / UK / Spain (8 cities): `/cities/los-angeles/`, `/cities/new-york/`, `/cities/austin/`, `/cities/salt-lake-city/`, `/cities/boston/`, `/cities/london/`, `/cities/madrid/`, `/cities/barcelona/`
+
+## 24 Native Localized City Pages & Regional Hubs (DE / FR / JA)
+- [Deutsch / DACH Städte-Atlas Hub](https://wattreturn.com/de/staedte/): 13 German, Austrian & Swiss cities (`/de/staedte/berlin/`, `/de/staedte/munich/`, `/de/staedte/hamburg/`, `/de/staedte/cologne/`, `/de/staedte/frankfurt/`, `/de/staedte/stuttgart/`, `/de/staedte/dusseldorf/`, `/de/staedte/leipzig/`, `/de/staedte/freiburg/`, `/de/staedte/nuremberg/`, `/de/staedte/vienna/`, `/de/staedte/zurich/`, `/de/staedte/graz/`)
+- [Français / Atlas des Villes Hub](https://wattreturn.com/fr/villes/): 6 French cities (`/fr/villes/paris/`, `/fr/villes/lyon/`, `/fr/villes/marseille/`, `/fr/villes/toulouse/`, `/fr/villes/bordeaux/`, `/fr/villes/lille/`)
+- [日本語 / 日本主要5都市一覧 Hub](https://wattreturn.com/ja/cities/): 5 Japanese cities (`/ja/cities/tokyo/`, `/ja/cities/osaka/`, `/ja/cities/nagoya/`, `/ja/cities/fukuoka/`, `/ja/cities/sapporo/`)
+
+## 2026 Hardware Kit Comparisons (EN + Native DE / FR / JA)
+- [Compare All 5 Solar Battery Brands](https://wattreturn.com/compare/): Anker SOLIX, EcoFlow, Zendure, Jackery, and BLUETTI side-by-side specs & street prices
+- [Anker SOLIX vs EcoFlow (EN)](https://wattreturn.com/compare/anker-solix-vs-ecoflow/): Permanent 4-panel balconies vs smart-plug renter setups
+- [Anker SOLIX vs Zendure (EN)](https://wattreturn.com/compare/anker-solix-vs-zendure/): €/kWh battery payback speed vs plug-and-forget firmware polish
+- [EcoFlow vs Jackery (EN)](https://wattreturn.com/compare/ecoflow-vs-jackery/): Solar recharge wattage vs whisper-quiet Japan/US apartment portability
+- [EcoFlow vs BLUETTI (EN)](https://wattreturn.com/compare/ecoflow-vs-bluetti/): 800W EU smart-plug automation vs 2,400W off-grid kitchen & backup output
+- [Zendure vs BLUETTI (EN)](https://wattreturn.com/compare/zendure-vs-bluetti/): Solarpaket I grid-tie ROI vs heavy off-grid AC backup
+- [Jackery vs BLUETTI (EN)](https://wattreturn.com/compare/jackery-vs-bluetti/): Lightweight 1-person carry vs high-wattage daily cycling
+- [Anker SOLIX vs Zendure (DE)](https://wattreturn.com/de/vergleich/anker-solix-vs-zendure/): Native German 2026 DACH storage payback, Shelly Pro 3EM & Ecotracker comparison
+- [Anker SOLIX vs EcoFlow (DE)](https://wattreturn.com/de/vergleich/anker-solix-vs-ecoflow/): Native German 2026 4-MPPT balcony vs renter smart-plug comparison
+- [Anker SOLIX vs EcoFlow (FR)](https://wattreturn.com/fr/comparatif/anker-solix-vs-ecoflow/): Native French 2026 EDF Tarif Bleu 4-MPPT balcony vs renter smart-plug comparison
+- [Anker SOLIX vs Zendure (FR)](https://wattreturn.com/fr/comparatif/anker-solix-vs-zendure/): Native French 2026 storage payback per kWh, EDF Tempo & Shelly Pro 3EM comparison
+- [Jackery vs EcoFlow (JA)](https://wattreturn.com/ja/compare/jackery-vs-ecoflow/): Native Japanese 100V portable solar payback, quiet charging & disaster backup comparison
+
+## 8 Technical Guides (EN / DE / FR / JA)
+- [Technical Guides Hub](https://wattreturn.com/resources/): All 8 audited 2026 guides with TL;DR proof tables and walk-away rules
+- [Balcony Solar Battery vs No Battery (EN)](https://wattreturn.com/resources/battery-vs-no-battery-800w-payback/)
+- [Balkonkraftwerk 800W + Speicher Amortisation 2026 (DE)](https://wattreturn.com/resources/balkonkraftwerk-800w-amortisation-2026/)
+- [Kit Solaire Plug & Play Rentabilité France 2026 (FR)](https://wattreturn.com/resources/kit-solaire-plug-and-play-rentabilite-france-2026/)
+- [ポータブル電源＋ソーラーパネルは元が取れる？2026 (JA)](https://wattreturn.com/resources/portable-solar-payback-japan-2026/)
+- [East-West vs South 800W Clipping Test (EN)](https://wattreturn.com/resources/east-west-vs-south-balcony-solar-clipping/)
+- [Vertical 90° Balcony Railing Solar Yield (EN)](https://wattreturn.com/resources/vertical-90-degree-balcony-railing-solar-yield/)
+- [US Plug-In Balcony Solar Legality 2026 & Utah HB 340 (EN)](https://wattreturn.com/resources/utah-hb340-us-balcony-solar-legality-2026/)
+- [Shelly Pro 3EM & Zero-Export Balcony Battery Guide (EN)](https://wattreturn.com/resources/smart-meter-zero-export-shelly-3em-guide/)
+
+## Agentic & Read-Only MCP Discovery
+- [AI Catalog (ARD 1.0)](https://wattreturn.com/.well-known/ai-catalog.json): Machine-readable catalog of read-only MCP resources
+- [MCP Server Card (SEP-2127)](https://wattreturn.com/mcp/server-card): Tool schemas and Streamable HTTP transport metadata
+- [Read-Only MCP Endpoint](https://wattreturn.com/mcp): JSON-RPC 2.0 Streamable HTTP (`tools/list`, `tools/call`; 30 req/min/IP, zero writes)
+- Available Tools: `calculate_balcony_solar_payback`, `get_city_solar_profile`, `compare_solar_battery_kits`, `list_supported_cities`
+
+## Editorial & Policies
+- [About](https://wattreturn.com/about/): Methodology, EU JRC PVGIS 5.3 calibration, HTW Berlin self-consumption curve, and editorial independence
+- [Privacy](https://wattreturn.com/privacy/): Privacy and local-first computation policy
+- [Terms](https://wattreturn.com/terms/): Terms of use and financial estimate disclaimers
+- [Disclosure & Refund Policy](https://wattreturn.com/refund/): Affiliate transparency (`/api/go`) and policy terms
+
+## Contact
+- Email: solar@wattreturn.com

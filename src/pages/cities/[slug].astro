@@ -1,0 +1,806 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import SolarPaybackApp from '../../components/SolarPaybackApp.astro';
+import { SITE } from '../../config/site';
+import {
+  CITIES,
+  COMPARE_PAGES,
+  DATA_AUDIT_DATE,
+  DATA_YEAR,
+  GUIDES,
+  HARDWARE_BY_SLUG,
+  ORIENTATIONS,
+  SYSTEM_LIST,
+  computeSolarPayback,
+  formatMoney,
+  formatTariff,
+  getCityHreflangLinks,
+  getCityLocalizedPath,
+  getRegionalAffiliateSlug,
+  type CitySpec,
+  type HardwareKitSpec,
+  type SystemKey,
+} from '../../data/solar-data';
+
+export function getStaticPaths() {
+  return CITIES.map((city) => ({
+    params: { slug: city.slug },
+    props: { city },
+  }));
+}
+
+interface Props {
+  city: CitySpec;
+}
+
+const { city } = Astro.props;
+
+// Compute all 6 system tiers at build time for this exact city
+const tierResults = SYSTEM_LIST.map((sys) =>
+  computeSolarPayback({
+    citySlug: city.slug,
+    systemKey: sys.key,
+    orientation: 'south',
+  })
+);
+
+const bare880 = tierResults.find((r) => r.system.key === 'balcony800')!;
+const bifacial1760 = tierResults.find((r) => r.system.key === 'balcony1600')!;
+const bat16 = tierResults.find((r) => r.system.key === 'balcony800_bat16')!;
+const bat32 = tierResults.find((r) => r.system.key === 'balcony2000_bat32')!;
+const portable1k = tierResults.find((r) => r.system.key === 'portable1000')!;
+const roof6k = tierResults.find((r) => r.system.key === 'roof6000')!;
+
+const isOffGridMarket = city.countryCode === 'JP' || (city.countryCode === 'US' && city.slug !== 'salt-lake-city');
+const recommendedSystem: SystemKey = isOffGridMarket
+  ? 'portable1000'
+  : bat32.batteryComparison.verdict === 'worth-it'
+    ? 'balcony2000_bat32'
+    : 'balcony800';
+
+const recResult = tierResults.find((r) => r.system.key === recommendedSystem)!;
+
+// Orientation comparison for recommended system (or 1,760Wp for EU clipping visibility)
+const orientEvalKey: SystemKey = isOffGridMarket ? 'portable1000' : 'balcony1600';
+const orientSouth = computeSolarPayback({ citySlug: city.slug, systemKey: orientEvalKey, orientation: 'south' });
+const orientEastWest = computeSolarPayback({ citySlug: city.slug, systemKey: orientEvalKey, orientation: 'eastwest' });
+const orientVert = computeSolarPayback({ citySlug: city.slug, systemKey: orientEvalKey, orientation: 'balcony90' });
+
+// Localized insight box if available (links straight to native localized city page)
+const nativeCityPath = getCityLocalizedPath(city.slug);
+const localizedInsight =
+  city.deInsight && nativeCityPath
+    ? {
+        langLabel: 'Deutsch (DACH Hinweis)',
+        text: city.deInsight,
+        localeHref: nativeCityPath,
+        localeCta: `Deutsche ${city.localName}-Seite öffnen →`,
+      }
+    : city.frInsight && nativeCityPath
+      ? {
+          langLabel: 'Français (Analyse Locale)',
+          text: city.frInsight,
+          localeHref: nativeCityPath,
+          localeCta: `Voir la page ${city.localName} (FR) →`,
+        }
+      : city.jaInsight && nativeCityPath
+        ? {
+            langLabel: '日本語（ローカル試算メモ）',
+            text: city.jaInsight,
+            localeHref: nativeCityPath,
+            localeCta: `${city.localName}の日本語詳細ページを見る →`,
+          }
+        : null;
+
+// Dynamic "When to Walk Away" rule derived directly from city batteryComparison, tariff, and grid law
+const walkAwayPoints: string[] = [];
+if (city.countryCode === 'JP') {
+  walkAwayPoints.push(
+    `Skip buying a 1 kWh portable power station in ${city.name} if you expect a 3-year bill payback: at ${formatTariff(city.defaultTariff, city.currency)}, pure electricity-bill break-even takes ${portable1k.paybackYears.toFixed(1)} years because Japanese 100V wall outlets forbid grid-tie backfeed.`
+  );
+  walkAwayPoints.push(
+    `Only buy if earthquake/typhoon blackout readiness and daily off-grid desk/appliance use justify at least half of the ${formatMoney(portable1k.upfrontCostLocal, city.currency)} purchase price.`
+  );
+} else if (city.countryCode === 'US' && city.slug !== 'salt-lake-city') {
+  walkAwayPoints.push(
+    `Do not plug an uncertified European 230V Schuko microinverter into a ${city.name} 120V/60Hz outlet. Under standard NEC rules, renters must use off-grid portable stations (payback ${portable1k.paybackYears.toFixed(1)} yrs at ${formatTariff(city.defaultTariff, city.currency)}).`
+  );
+  if (city.defaultTariff < 0.22) {
+    walkAwayPoints.push(
+      `At ${formatTariff(city.defaultTariff, city.currency)}, pure bill savings cannot beat a 7-year portable battery payback; walk away unless outage security is your primary motive.`
+    );
+  } else {
+    walkAwayPoints.push(
+      `Skip portable solar if high-rise shading blocks midday southern sky for more than 4 hours daily, which drags real output below 750 kWh/kWp.`
+    );
+  }
+} else if (bat32.batteryComparison.verdict === 'worth-it') {
+  walkAwayPoints.push(
+    `Even in sunny ${city.name} (${city.yieldPerKwp.toLocaleString('en-US')} kWh/kWp at ${formatTariff(city.defaultTariff, city.currency)}), skip a 1.6 kWh battery on a small 2-panel 880Wp kit: its marginal battery payback stretches to ${bat16.batteryComparison.marginalPaybackYears.toFixed(1)} years compared to ${bat32.batteryComparison.marginalPaybackYears.toFixed(1)} years on a 4-panel 2,000Wp setup.`
+  );
+  walkAwayPoints.push(
+    `Skip storage altogether if you work from home with ≥300W constant daytime baseload, because a bare ${formatMoney(bare880.upfrontCostLocal, city.currency)} 880Wp kit already breaks even in ${bare880.paybackYears.toFixed(1)} years.`
+  );
+} else if (bat32.batteryComparison.verdict === 'borderline') {
+  walkAwayPoints.push(
+    `In ${city.name}, adding 3.2 kWh of LFP storage carries a borderline ${bat32.batteryComparison.marginalPaybackYears.toFixed(1)}-year marginal payback (vs ${bare880.paybackYears.toFixed(1)} years for a bare 880Wp kit). Walk away from storage unless you install 4 panels AND add Shelly Pro 3EM / smart-plug zero-export control.`
+  );
+  walkAwayPoints.push(
+    `Skip any battery pack on a north-facing or heavily shaded balcony where real annual yield drops below 700 kWh/kWp.`
+  );
+} else {
+  walkAwayPoints.push(
+    `Walk away from balcony batteries in ${city.name}: at ${formatTariff(city.defaultTariff, city.currency)} and ${city.yieldPerKwp.toLocaleString('en-US')} kWh/kWp, adding 3.2 kWh storage takes ${bat32.batteryComparison.marginalPaybackYears.toFixed(1)} marginal years to pay back. Buy a bare ${formatMoney(bare880.upfrontCostLocal, city.currency)} 880Wp kit (${bare880.paybackYears.toFixed(1)} yr payback) instead.`
+  );
+  walkAwayPoints.push(
+    `Do not overspend above ${formatMoney(Math.round(bare880.upfrontCostLocal * 1.4), city.currency)} on 2-panel kits in ${city.name}; hardware price discipline protects your 10-year net return (${formatMoney(bare880.tenYearNetLocal, city.currency)}).`
+  );
+}
+
+// Primary simulator deep links
+const primarySimHref = `/${city.primaryLocale === 'en' ? '' : city.primaryLocale + '/'}?city=${city.slug}&system=${recommendedSystem}`;
+const enSimHref = `/?city=${city.slug}&system=${recommendedSystem}`;
+
+// Top 3 matching hardware kits for this country (Winner-First)
+const recommendedKitSlugs: HardwareKitSpec['slug'][] =
+  city.countryCode === 'JP' || city.countryCode === 'US'
+    ? ['jackery', 'ecoflow', 'bluetti']
+    : ['anker-solix', 'zendure', 'ecoflow'];
+
+const recommendedKits = recommendedKitSlugs.map((slug) => HARDWARE_BY_SLUG[slug]).filter(Boolean);
+
+function kitPriceForCity(kit: HardwareKitSpec, c: CitySpec): string {
+  if (c.currency === 'JPY') return kit.priceJpy;
+  if (c.currency === 'USD') return kit.priceUsd;
+  return kit.priceEur;
+}
+
+// Seasonal math for 12-month harvest strip
+const summerKwh = Math.round(recResult.monthly.filter((m) => m.season === 'summer').reduce((s, m) => s + m.kwh, 0));
+const winterKwh = Math.round(recResult.monthly.filter((m) => m.season === 'winter').reduce((s, m) => s + m.kwh, 0));
+const summerSharePct = Math.round((summerKwh / Math.max(1, recResult.netAnnualKwh)) * 100);
+const peakMonth = recResult.monthly[recResult.peakMonthIdx];
+const minMonth = [...recResult.monthly].sort((a, b) => a.kwh - b.kwh)[0];
+
+// Nearby / same-country cities
+const sameCountryCities = CITIES.filter((c) => c.countryCode === city.countryCode && c.slug !== city.slug);
+const nearbyCities = (
+  sameCountryCities.length >= 4
+    ? sameCountryCities.slice(0, 6)
+    : [...sameCountryCities, ...CITIES.filter((c) => c.countryCode !== city.countryCode).slice(0, 6 - sameCountryCities.length)]
+);
+
+// Related guides & comparisons
+const relatedGuides = [
+  ...GUIDES.filter((g) => g.lang === city.primaryLocale),
+  ...GUIDES.filter((g) => g.lang === 'en' && g.lang !== city.primaryLocale),
+].slice(0, 3);
+
+const relatedCompares = (
+  city.countryCode === 'JP' || city.countryCode === 'US'
+    ? COMPARE_PAGES.filter((c) => c.slug.includes('jackery') || c.slug.includes('bluetti'))
+    : COMPARE_PAGES.filter((c) => c.slug.includes('anker') || c.slug.includes('zendure'))
+).slice(0, 3);
+
+// Safe SEO title ≤ 60 chars and description ≤ 158 chars
+const rawTitle = `${city.name} Balcony Solar Payback (${DATA_YEAR}) | WattReturn`;
+const pageTitle = rawTitle.length <= 60 ? rawTitle : `${city.name} Solar Payback ${DATA_YEAR} | WattReturn`;
+
+const pageDesc = `${city.name} 2026 balcony solar payback: ${city.yieldPerKwp} kWh/kWp at ${formatTariff(city.defaultTariff, city.currency)}. Compare 880Wp (${bare880.paybackYears.toFixed(1)} yrs) vs battery (${bat32.paybackYears.toFixed(1)} yrs).`;
+
+const faqs = [
+  {
+    q: `How fast does balcony solar pay back in ${city.name} in ${DATA_YEAR}?`,
+    a: isOffGridMarket
+      ? `In ${city.name} (${city.yieldPerKwp.toLocaleString('en-US')} kWh/kWp at ${formatTariff(city.defaultTariff, city.currency)}), a 400W + 1 kWh off-grid portable solar station saves roughly ${formatMoney(Math.round(portable1k.year1SavingsLocal), city.currency)}/yr for a ${portable1k.paybackYears.toFixed(1)}-year bill-only payback, while a permitted 6 kWp rooftop array breaks even in ${roof6k.paybackYears.toFixed(1)} years.`
+      : `At ${city.name}’s ${city.yieldPerKwp.toLocaleString('en-US')} kWh/kWp annual yield and ${formatTariff(city.defaultTariff, city.currency)} tariff, a bare 880Wp balcony kit (~${formatMoney(bare880.upfrontCostLocal, city.currency)}) saves ~${formatMoney(Math.round(bare880.year1SavingsLocal), city.currency)} in Year 1 and breaks even in ${bare880.paybackYears.toFixed(1)} years.`,
+  },
+  {
+    q: `Is a solar battery worth adding in ${city.name}?`,
+    a: isOffGridMarket
+      ? `Because standard wall-outlet grid backfeed is restricted in ${city.countryName}, an LFP portable battery station is mandatory for renters. Value it as combined outage backup plus ${formatMoney(Math.round(portable1k.year1SavingsLocal), city.currency)}/yr bill offset.`
+      : `On a 2,000Wp + 3.2 kWh kit in ${city.name}, the battery portion adds ${formatMoney(bat32.batteryComparison.extraCostLocal, city.currency)} for ${formatMoney(Math.round(bat32.batteryComparison.extraAnnualSavingsLocal), city.currency)}/yr extra savings (${bat32.batteryComparison.marginalPaybackYears.toFixed(1)} yrs marginal payback). Verdict: ${bat32.batteryComparison.verdict === 'worth-it' ? 'worth it with 4 panels + smart meter' : bat32.batteryComparison.verdict === 'borderline' ? 'borderline: bare panels break even sooner' : 'skip the battery and buy bare panels'}.`,
+  },
+  {
+    q: `What are the ${DATA_YEAR} legal and grid rules for plug-in solar in ${city.name}?`,
+    a: `${city.legalLimit}. Always verify balcony railing wind-load brackets and landlord/HOA rules before mounting panels.`,
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: pageTitle,
+    description: pageDesc,
+    url: `${SITE.url}/cities/${city.slug}/`,
+    dateModified: DATA_AUDIT_DATE,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'TechArticle',
+    headline: `${city.name} Balcony Solar & Battery Payback (${DATA_YEAR})`,
+    description: pageDesc,
+    datePublished: DATA_AUDIT_DATE,
+    dateModified: DATA_AUDIT_DATE,
+    author: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+    publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+    mainEntityOfPage: `${SITE.url}/cities/${city.slug}/`,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE.url}/` },
+      { '@type': 'ListItem', position: 2, name: '32-City Atlas', item: `${SITE.url}/cities/` },
+      { '@type': 'ListItem', position: 3, name: city.name, item: `${SITE.url}/cities/${city.slug}/` },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+
+const nextSteps = [
+  {
+    href: primarySimHref,
+    label: 'Live Simulator',
+    title: `Customize ${city.name} Tariff & Tilt`,
+    desc: `Pre-loaded with ${city.yieldPerKwp} kWh/kWp and ${formatTariff(city.defaultTariff, city.currency)}.`,
+  },
+  {
+    href: `/compare/${relatedCompares[0]?.slug || 'anker-solix-vs-ecoflow'}/`,
+    label: 'Kit Showdown',
+    title: relatedCompares[0]?.h1.slice(0, 48) || 'Compare 2026 Solar Battery Kits',
+    desc: 'Side-by-side MPPT inputs, Shelly 3EM support, and 10-year net return.',
+  },
+  {
+    href: '/cities/',
+    label: '32-City Atlas',
+    title: 'Compare All 32 Solar Cities',
+    desc: 'Benchmark DE, AT, CH, FR, JP, US, UK, and Spain in native currencies.',
+  },
+];
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDesc}
+  hreflangLinks={getCityHreflangLinks(city.slug)}
+  pageType="city-detail"
+  jsonLd={jsonLd}
+  nextSteps={nextSteps}
+>
+  <div class="mx-auto max-w-6xl px-4 py-4 sm:px-6 sm:py-10 space-y-7 sm:space-y-10">
+    <!-- Breadcrumb -->
+    <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-2 text-xs font-medium" style="color: var(--ink-muted);">
+      <a href="/" class="hover:underline">Home</a>
+      <span>/</span>
+      <a href="/cities/" class="hover:underline">32-City Solar Atlas</a>
+      <span>/</span>
+      <span class="font-semibold" style="color: var(--ink-primary);">{city.name}, {city.countryName}</span>
+    </nav>
+
+    <!-- Front-Loaded Concrete City Hero (First 3 Lines Proof) -->
+    <section
+      data-track-sec="city_hero"
+      class="rounded-[20px] sm:rounded-[24px] p-4 sm:p-8 text-white shadow-[var(--shadow-hero)]"
+      style="background: linear-gradient(135deg, #0E4F3C 0%, #09382A 100%);"
+    >
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold">
+        <span class="rounded-full px-2.5 py-0.5 sm:px-3 sm:py-1" style="background: rgba(159, 232, 112, 0.2); color: #9FE870;">
+          {city.countryName} ({city.countryCode}) · {DATA_YEAR} Verified
+        </span>
+        <span class="rounded-full px-2.5 py-0.5 sm:px-3 sm:py-1 font-mono" style="background: rgba(255,255,255,0.1); color: #E9F9DF;">
+          {city.yieldPerKwp.toLocaleString('en-US')} kWh/kWp · {formatTariff(city.defaultTariff, city.currency)}
+        </span>
+      </div>
+
+      <h1 class="mt-2.5 sm:mt-4 font-display text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.1]">
+        {city.name}{city.localName !== city.name ? ` (${city.localName})` : ''} Balcony Solar &amp; Battery Payback ({DATA_YEAR})
+      </h1>
+
+      <p class="mt-2 sm:mt-3 max-w-3xl text-xs sm:text-base leading-relaxed" style="color: #E2F2EC;">
+        <strong>{city.name}</strong> averages <strong class="font-mono">{city.yieldPerKwp.toLocaleString('en-US')} kWh/kWp</strong> of annual South 30° irradiance at <strong class="font-mono">{formatTariff(city.defaultTariff, city.currency)}</strong>.<span class="hidden sm:inline"> Local grid rule: {city.legalLimit}.</span>
+      </p>
+
+      <p class="hidden sm:block mt-2.5 max-w-3xl text-sm leading-relaxed" style="color: #C3DED4;">
+        {city.uniqueInsight}
+      </p>
+
+      <!-- Immediate 1-Tap Jump-to-Simulator Pill + Deep-Link CTA -->
+      <div class="mt-3.5 sm:mt-5 flex flex-wrap items-center gap-2.5 sm:gap-3">
+        <a
+          href="#city-simulator"
+          class="ui-btn-primary spring-press inline-flex items-center gap-1.5 px-4 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-extrabold"
+        >
+          Jump to Live {city.name} Simulator ↓
+        </a>
+        <a
+          href={primarySimHref}
+          class="rounded-full px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs font-bold transition hover:bg-white/20"
+          style="background: rgba(255,255,255,0.12); color: #FFFFFF;"
+        >
+          Full-Screen Simulator →
+        </a>
+        {city.primaryLocale !== 'en' && (
+          <a
+            href={enSimHref}
+            class="hidden sm:inline-flex rounded-full px-4 py-2.5 text-xs font-bold transition hover:bg-white/20"
+            style="background: rgba(255,255,255,0.12); color: #FFFFFF;"
+          >
+            Open English Simulator →
+          </a>
+        )}
+        <code class="hidden sm:inline-block rounded-full px-3 py-1.5 font-mono text-[11px]" style="background: rgba(0,0,0,0.22); color: #C3DED4;">
+          ?city={city.slug}&amp;system={recommendedSystem}
+        </code>
+      </div>
+
+      <!-- Hero KPI Strip -->
+      <div class="mt-4 sm:mt-6 grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+        <div class="rounded-xl sm:rounded-2xl p-3 sm:p-4" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[10px] sm:text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">Recommended Pick</div>
+          <div class="mt-1 font-display text-sm sm:text-lg font-bold leading-snug" style="color: #9FE870;">
+            {recResult.system.label.en}
+          </div>
+          <div class="mt-0.5 font-mono text-[11px] sm:text-xs" style="color: #D7EBE3;">
+            ~{formatMoney(recResult.upfrontCostLocal, city.currency)} est. kit
+          </div>
+        </div>
+
+        <div class="rounded-xl sm:rounded-2xl p-3 sm:p-4" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[10px] sm:text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">Payback Period</div>
+          <div class="mt-1 font-mono text-xl sm:text-3xl font-extrabold tabular-nums" style="color: #9FE870;">
+            {recResult.paybackYears.toFixed(1)} yrs
+          </div>
+          <div class="mt-0.5 text-[11px] sm:text-xs" style="color: #D7EBE3;">
+            {formatMoney(Math.round(recResult.year1SavingsLocal), city.currency)}/yr Year-1 savings
+          </div>
+        </div>
+
+        <div class="rounded-xl sm:rounded-2xl p-3 sm:p-4" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[10px] sm:text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">10-Year Net Return</div>
+          <div class="mt-1 font-mono text-xl sm:text-3xl font-extrabold tabular-nums text-white">
+            {formatMoney(recResult.tenYearNetLocal, city.currency)}
+          </div>
+          <div class="mt-0.5 font-mono text-[11px] sm:text-xs" style="color: #D7EBE3;">
+            {recResult.netAnnualKwh.toLocaleString('en-US')} kWh/yr ({recResult.effectiveSelfUsePct}% self-use)
+          </div>
+        </div>
+
+        <div class="rounded-xl sm:rounded-2xl p-3 sm:p-4" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[10px] sm:text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">Annual CO₂ Offset</div>
+          <div class="mt-1 font-mono text-xl sm:text-3xl font-extrabold tabular-nums text-white">
+            {recResult.co2KgPerYear.toLocaleString('en-US')} kg
+          </div>
+          <div class="mt-0.5 text-[11px] sm:text-xs" style="color: #D7EBE3;">
+            ≈ {recResult.treesEquivalent} mature trees / yr
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Interactive City Simulator (Pre-Loaded for This City) -->
+    <section id="city-simulator" data-track-sec="city_simulator" class="space-y-3">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 class="font-display text-xl sm:text-2xl font-bold" style="color: var(--ink-primary);">
+            Interactive {city.name} Tariff &amp; Shading Simulator
+          </h2>
+          <p class="mt-0.5 text-xs sm:text-sm" style="color: var(--ink-secondary);">
+            Pre-loaded with {city.name}’s {city.yieldPerKwp.toLocaleString('en-US')} kWh/kWp sun curve and {formatTariff(city.defaultTariff, city.currency)} rate. Adjust tariff, balcony tilt, shading, or municipal rebate live.
+          </p>
+        </div>
+        {nativeCityPath && (
+          <a
+            href={nativeCityPath}
+            class="rounded-full px-3.5 py-1.5 text-xs font-extrabold transition"
+            style="background: var(--bg-mint-soft); color: var(--forest); border: 1px solid rgba(14, 79, 60, 0.2);"
+          >
+            {city.primaryLocale === 'de'
+              ? `Auf Deutsch (${city.localName}) →`
+              : city.primaryLocale === 'fr'
+                ? `En Français (${city.localName}) →`
+                : `日本語版 (${city.localName}) →`}
+          </a>
+        )}
+      </div>
+      <SolarPaybackApp locale="en" initialCity={city.slug} initialSystem={recommendedSystem} initialOrient="south" />
+    </section>
+
+    <!-- Optional Localized Insight Box (DE / FR / JA) -->
+    {localizedInsight && (
+      <section
+        data-track-sec="city_local_note"
+        class="rounded-[18px] p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+        style="background: var(--bg-mint-soft); border: 1px solid rgba(14, 79, 60, 0.2);"
+      >
+        <div class="space-y-1">
+          <div class="text-xs font-extrabold uppercase tracking-wider" style="color: var(--forest);">
+            {localizedInsight.langLabel}
+          </div>
+          <p class="text-sm leading-relaxed font-medium" style="color: var(--ink-primary);">
+            {localizedInsight.text}
+          </p>
+        </div>
+        <a
+          href={localizedInsight.localeHref}
+          class="ui-btn-forest px-4 py-2.5 text-xs whitespace-nowrap self-start sm:self-center shrink-0"
+        >
+          {localizedInsight.localeCta}
+        </a>
+      </section>
+    )}
+
+    <!-- 6-Tier System Payback Matrix -->
+    <section data-track-sec="city_payback_matrix" class="space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="font-display text-2xl sm:text-3xl font-bold" style="color: var(--ink-primary);">
+            6-Tier Solar & Battery Payback Matrix for {city.name}
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            Computed at South 30° tilt, {formatTariff(city.defaultTariff, city.currency)}, 58% daytime home usage, and +2.5%/yr tariff escalation.
+          </p>
+        </div>
+        <a href="/compare/" class="text-xs font-bold underline underline-offset-4" style="color: var(--forest);">
+          Compare All 5 Battery Brands →
+        </a>
+      </div>
+
+      <div class="overflow-x-auto rounded-[18px] border shadow-[var(--shadow-soft)]" style="border-color: var(--border-subtle); background: #FFFFFF;">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: var(--bg-mist); color: var(--ink-secondary); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3.5 font-bold">System Tier</th>
+              <th class="px-4 py-3.5 font-bold">Upfront Cost</th>
+              <th class="px-4 py-3.5 font-bold">Annual Harvest</th>
+              <th class="px-4 py-3.5 font-bold">Year-1 Savings</th>
+              <th class="px-4 py-3.5 font-bold">Payback</th>
+              <th class="px-4 py-3.5 font-bold">10-Yr Net Return</th>
+              <th class="px-4 py-3.5 font-bold">Battery Verdict</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {tierResults.map((r) => {
+              const isRec = r.system.key === recommendedSystem;
+              const verdictText = !r.batteryComparison.hasBattery
+                ? 'Bare baseline'
+                : r.batteryComparison.verdict === 'worth-it'
+                  ? `Worth it (${r.batteryComparison.marginalPaybackYears.toFixed(1)}y add-on)`
+                  : r.batteryComparison.verdict === 'borderline'
+                    ? `Borderline (${r.batteryComparison.marginalPaybackYears.toFixed(1)}y add-on)`
+                    : `Skip battery (${r.batteryComparison.marginalPaybackYears.toFixed(1)}y add-on)`;
+              const pillStyle = !r.batteryComparison.hasBattery
+                ? 'background: #F2F7F5; color: #0E4F3C;'
+                : r.batteryComparison.verdict === 'worth-it'
+                  ? 'background: #E9F9DF; color: #09382A;'
+                  : r.batteryComparison.verdict === 'borderline'
+                    ? 'background: #FEF3C7; color: #92400E;'
+                    : 'background: #FEE2E2; color: #991B1B;';
+
+              return (
+                <tr class={isRec ? 'bg-[#F3FBF0]' : 'hover:bg-[#F9FCFB]'}>
+                  <td class="px-4 py-3.5">
+                    <div class="font-bold flex items-center gap-2" style="color: var(--ink-primary);">
+                      <span>{r.system.label.en}</span>
+                      {isRec && (
+                        <span class="rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase" style="background: #9FE870; color: #09382A;">
+                          Top Pick
+                        </span>
+                      )}
+                    </div>
+                    <div class="text-[11px] font-mono mt-0.5" style="color: var(--ink-muted);">
+                      {r.system.shortTag.en} · {r.effectiveSelfUsePct}% self-use
+                      {r.clippingLossPct > 0 ? ` · ${r.clippingLossPct}% AC clip` : ''}
+                    </div>
+                  </td>
+                  <td class="px-4 py-3.5 font-mono tabular-nums font-semibold">
+                    {formatMoney(r.upfrontCostLocal, city.currency)}
+                  </td>
+                  <td class="px-4 py-3.5 font-mono tabular-nums">
+                    {r.netAnnualKwh.toLocaleString('en-US')} kWh
+                  </td>
+                  <td class="px-4 py-3.5 font-mono tabular-nums font-semibold" style="color: var(--forest);">
+                    {formatMoney(Math.round(r.year1SavingsLocal), city.currency)}/yr
+                  </td>
+                  <td class="px-4 py-3.5 font-mono tabular-nums font-extrabold" style="color: var(--ink-primary);">
+                    {r.paybackYears.toFixed(1)} yrs
+                  </td>
+                  <td
+                    class="px-4 py-3.5 font-mono tabular-nums font-bold"
+                    style={`color: ${r.tenYearNetLocal >= 0 ? '#0E4F3C' : '#991B1B'};`}
+                  >
+                    {r.tenYearNetLocal >= 0 ? '+' : ''}{formatMoney(r.tenYearNetLocal, city.currency)}
+                  </td>
+                  <td class="px-4 py-3.5">
+                    <span class="inline-block rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap" style={pillStyle}>
+                      {verdictText}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 12-Month Solar Harvest Strip (Pure CSS Nordic Green Bars, Zero JS) -->
+    <section
+      data-track-sec="city_monthly_chart"
+      class="rounded-[20px] p-6 sm:p-8 space-y-5"
+      style="background: var(--bg-mist); border: 1px solid var(--border-subtle);"
+    >
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+            12-Month Solar Harvest in {city.name} ({recResult.system.label.en})
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            Peak output hits <strong class="font-mono">{Math.round(peakMonth.kwh)} kWh</strong> ({formatMoney(Math.round(peakMonth.creditLocal), city.currency)}) in <strong>{peakMonth.full.en}</strong> vs <strong class="font-mono">{Math.round(minMonth.kwh)} kWh</strong> in <strong>{minMonth.full.en}</strong>. May–August delivers <strong class="font-mono">{summerSharePct}%</strong> of annual energy ({summerKwh.toLocaleString('en-US')} kWh vs {winterKwh.toLocaleString('en-US')} kWh in Nov–Feb).
+          </p>
+        </div>
+        <div class="flex items-center gap-3 text-[11px] font-semibold" style="color: var(--ink-secondary);">
+          <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm" style="background: #9FE870; border: 1px solid #0E4F3C;"></span>Peak</span>
+          <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm" style="background: #0E4F3C;"></span>Summer</span>
+          <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm" style="background: #2C7A62;"></span>Shoulder</span>
+          <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm" style="background: #8AA89E;"></span>Winter</span>
+        </div>
+      </div>
+
+      <div class="rounded-2xl bg-white p-4 sm:p-6 border" style="border-color: var(--border-subtle);">
+        <div class="grid grid-cols-6 sm:grid-cols-12 gap-2 sm:gap-2.5 items-end" style="min-height: 210px;">
+          {recResult.monthly.map((m) => {
+            const pct = Math.max(12, Math.round((m.kwh / Math.max(1, recResult.maxMonthKwh)) * 100));
+            const isPeak = m.idx === recResult.peakMonthIdx;
+            const barColor = isPeak
+              ? '#9FE870'
+              : m.season === 'summer'
+                ? '#0E4F3C'
+                : m.season === 'shoulder'
+                  ? '#2C7A62'
+                  : '#8AA89E';
+            return (
+              <div class="flex flex-col items-center gap-1.5">
+                <span class="font-mono text-[10px] font-bold tabular-nums" style="color: var(--ink-primary);">
+                  {Math.round(m.kwh)}
+                </span>
+                <div class="w-full flex items-end justify-center" style="height: 128px;">
+                  <div
+                    class="w-full max-w-[34px] rounded-t-lg transition-all"
+                    style={`height: ${pct}%; background: ${barColor}; ${isPeak ? 'border: 1.5px solid #0E4F3C;' : ''}`}
+                    title={`${m.full.en}: ${Math.round(m.kwh)} kWh (${formatMoney(Math.round(m.creditLocal), city.currency)} saved)`}
+                  />
+                </div>
+                <span class="text-[11px] font-bold" style="color: var(--ink-primary);">{m.short.en}</span>
+                <span class="font-mono text-[10px] tabular-nums" style="color: var(--ink-muted);">
+                  {formatMoney(Math.round(m.creditLocal), city.currency)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+
+    <!-- Panel Tilt & Orientation Impact + Local "When to Walk Away" -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <section
+        data-track-sec="city_orientation"
+        class="rounded-[20px] p-6 space-y-4 bg-white border"
+        style="border-color: var(--border-subtle);"
+      >
+        <h2 class="font-display text-xl font-bold" style="color: var(--ink-primary);">
+          Orientation & Railing Tilt Math in {city.name}
+        </h2>
+        <p class="text-sm leading-relaxed" style="color: var(--ink-secondary);">
+          Not every balcony faces due South at 30°. Here is how mounting angle shifts annual harvest, AC clipping, and payback for a <strong>{orientSouth.system.label.en}</strong> setup in {city.name}:
+        </p>
+        <ul class="space-y-2.5 text-sm">
+          <li class="rounded-xl p-3.5" style="background: var(--bg-mist);">
+            <div class="flex items-center justify-between font-bold" style="color: var(--ink-primary);">
+              <span>{ORIENTATIONS.south.label.en} (100% baseline)</span>
+              <span class="font-mono" style="color: var(--forest);">{orientSouth.paybackYears.toFixed(1)} yrs</span>
+            </div>
+            <p class="mt-1 text-xs" style="color: var(--ink-secondary);">
+              {orientSouth.netAnnualKwh.toLocaleString('en-US')} kWh/yr net ({orientSouth.clippingLossPct}% AC clip) → {formatMoney(Math.round(orientSouth.year1SavingsLocal), city.currency)}/yr saved.
+            </p>
+          </li>
+          <li class="rounded-xl p-3.5" style="background: var(--bg-mist);">
+            <div class="flex items-center justify-between font-bold" style="color: var(--ink-primary);">
+              <span>{ORIENTATIONS.eastwest.label.en} (86% yield, +7% self-use)</span>
+              <span class="font-mono" style="color: var(--forest);">{orientEastWest.paybackYears.toFixed(1)} yrs</span>
+            </div>
+            <p class="mt-1 text-xs" style="color: var(--ink-secondary);">
+              {orientEastWest.netAnnualKwh.toLocaleString('en-US')} kWh/yr net ({orientEastWest.clippingLossPct}% AC clip) → {formatMoney(Math.round(orientEastWest.year1SavingsLocal), city.currency)}/yr saved with flatter morning-to-evening output.
+            </p>
+          </li>
+          <li class="rounded-xl p-3.5" style="background: var(--bg-mist);">
+            <div class="flex items-center justify-between font-bold" style="color: var(--ink-primary);">
+              <span>{ORIENTATIONS.balcony90.label.en} (71% vertical railing)</span>
+              <span class="font-mono" style="color: var(--forest);">{orientVert.paybackYears.toFixed(1)} yrs</span>
+            </div>
+            <p class="mt-1 text-xs" style="color: var(--ink-secondary);">
+              {orientVert.netAnnualKwh.toLocaleString('en-US')} kWh/yr net → {formatMoney(Math.round(orientVert.year1SavingsLocal), city.currency)}/yr saved with minimal wind uplift and cleaner landlord approval.
+            </p>
+          </li>
+        </ul>
+      </section>
+
+      <!-- Explicit Local "When to Walk Away" Verdict -->
+      <section
+        data-track-sec="city_walk_away"
+        class="rounded-[20px] p-6 space-y-4"
+        style="background: #FFFBF0; border: 1px solid #F59E0B;"
+      >
+        <div class="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wider" style="background: #FEF3C7; color: #92400E;">
+          When to Walk Away in {city.name}
+        </div>
+        <h2 class="font-display text-xl font-bold" style="color: #78350F;">
+          Honest Skip Rules Before You Spend Money
+        </h2>
+        <ul class="space-y-3 text-sm leading-relaxed" style="color: #451A03;">
+          {walkAwayPoints.map((pt) => (
+            <li class="flex gap-2.5">
+              <span class="font-mono font-bold mt-0.5" style="color: #B45309;">✕</span>
+              <span>{pt}</span>
+            </li>
+          ))}
+          <li class="flex gap-2.5">
+            <span class="font-mono font-bold mt-0.5" style="color: #B45309;">✕</span>
+            <span>
+              Bare 880Wp vs 2,000Wp + 3.2 kWh 10-year comparison in {city.name}: bare returns <strong class="font-mono">{formatMoney(bare880.tenYearNetLocal, city.currency)}</strong> net in 10 years, while 3.2 kWh storage returns <strong class="font-mono">{formatMoney(bat32.tenYearNetLocal, city.currency)}</strong> (marginal battery delta: <strong class="font-mono">{bat32.batteryComparison.tenYearDeltaLocal >= 0 ? '+' : ''}{formatMoney(bat32.batteryComparison.tenYearDeltaLocal, city.currency)}</strong>).
+            </span>
+          </li>
+        </ul>
+        <div class="pt-2">
+          <a href={primarySimHref} class="text-xs font-bold underline underline-offset-4" style="color: #92400E;">
+            Test your exact shading & daytime usage in the simulator →
+          </a>
+        </div>
+      </section>
+    </div>
+
+    <!-- Winner-First Recommended Hardware Cards -->
+    <section data-track-sec="city_hardware" class="space-y-4">
+      <div>
+        <h2 class="font-display text-2xl sm:text-3xl font-bold" style="color: var(--ink-primary);">
+          Recommended {DATA_YEAR} Solar & Battery Kits for {city.name}
+        </h2>
+        <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+          Winner-first picks matched to {city.countryName} grid standards ({isOffGridMarket ? 'off-grid 100V/120V portable power stations' : '800W AC plug-in balcony storage & smart meters'}).
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {recommendedKits.map((kit, idx) => (
+          <article
+            class="rounded-[18px] p-5 flex flex-col justify-between gap-4 bg-white border shadow-[var(--shadow-soft)]"
+            style={`border-color: ${idx === 0 ? '#0E4F3C' : 'var(--border-subtle)'};`}
+          >
+            <div class="space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <span
+                  class="rounded-full px-2.5 py-1 text-[11px] font-extrabold"
+                  style={idx === 0 ? 'background: #9FE870; color: #09382A;' : 'background: #F2F7F5; color: #0E4F3C;'}
+                >
+                  {idx === 0 ? `Top Pick · ${kit.badge}` : kit.badge}
+                </span>
+                <span class="font-mono text-xs font-bold" style="color: var(--ink-primary);">
+                  {kitPriceForCity(kit, city)}
+                </span>
+              </div>
+
+              <div>
+                <h3 class="font-display text-lg font-bold" style="color: var(--ink-primary);">
+                  {kit.brand}: {kit.flagshipModel}
+                </h3>
+                <p class="mt-1 text-xs leading-relaxed" style="color: var(--ink-secondary);">
+                  {kit.summary}
+                </p>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 text-[11px] font-mono rounded-xl p-2.5" style="background: var(--bg-mist);">
+                <div>Solar In: <strong>{kit.maxSolarInputW}W</strong></div>
+                <div>MPPTs: <strong>{kit.mpptCount}</strong></div>
+                <div>Battery: <strong>{kit.baseBatteryKwh}–{kit.maxBatteryKwh} kWh</strong></div>
+                <div>AC Out: <strong>{kit.acOutputW}W</strong></div>
+              </div>
+
+              <p class="text-[11px] leading-relaxed" style="color: var(--ink-muted);">
+                <strong>Skip if:</strong> {kit.whoShouldSkip}
+              </p>
+            </div>
+
+            <a
+              href={`/api/go?p=${getRegionalAffiliateSlug(kit.slug, city.countryCode)}&pos=city_${city.slug}`}
+              target="_blank"
+              rel="sponsored nofollow noopener"
+              class={`w-full text-center py-2.5 px-4 text-xs font-extrabold ${idx === 0 ? 'ui-btn-primary' : 'ui-btn-forest'}`}
+            >
+              Check {kit.brand} Price →
+            </a>
+          </article>
+        ))}
+      </div>
+
+      <p class="text-[11px] leading-relaxed" style="color: var(--ink-muted);">
+        Editorial disclosure: WattReturn is 100% free and reader-supported. Hardware links route through <code>/api/go</code>; we may earn an affiliate commission at zero extra cost to you.
+      </p>
+    </section>
+
+    <!-- City FAQ Section -->
+    <section data-track-sec="city_faq" class="space-y-4">
+      <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+        {city.name} Balcony Solar FAQ ({DATA_YEAR})
+      </h2>
+      <div class="space-y-3">
+        {faqs.map((f) => (
+          <details class="rounded-2xl bg-white p-5 border" style="border-color: var(--border-subtle);" open>
+            <summary class="cursor-pointer font-display text-base font-bold list-none flex items-center justify-between gap-2" style="color: var(--ink-primary);">
+              <span>{f.q}</span>
+              <span class="font-mono text-xs" style="color: var(--forest);">+</span>
+            </summary>
+            <p class="mt-2.5 text-sm leading-relaxed" style="color: var(--ink-secondary);">
+              {f.a}
+            </p>
+          </details>
+        ))}
+      </div>
+    </section>
+
+    <!-- Nearby Cities & Related Guides / Comparisons -->
+    <section data-track-sec="city_internal_links" class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+      <div class="rounded-[18px] p-5 space-y-3" style="background: var(--bg-mist); border: 1px solid var(--border-subtle);">
+        <h2 class="font-display text-lg font-bold" style="color: var(--ink-primary);">
+          Compare Nearby Cities
+        </h2>
+        <div class="grid grid-cols-2 gap-2">
+          {nearbyCities.map((nc) => (
+            <a
+              href={`/cities/${nc.slug}/`}
+              class="rounded-xl bg-white px-3 py-2.5 text-xs font-semibold border hover:border-[#0E4F3C] transition flex items-center justify-between"
+              style="border-color: var(--border-subtle); color: var(--ink-primary);"
+            >
+              <span>{nc.name}</span>
+              <span class="font-mono text-[11px]" style="color: var(--forest);">{nc.yieldPerKwp}</span>
+            </a>
+          ))}
+        </div>
+        <a href="/cities/" class="inline-block text-xs font-bold underline underline-offset-2" style="color: var(--forest);">
+          View all 32 cities in the Atlas →
+        </a>
+      </div>
+
+      <div class="rounded-[18px] p-5 space-y-3" style="background: var(--bg-mist); border: 1px solid var(--border-subtle);">
+        <h2 class="font-display text-lg font-bold" style="color: var(--ink-primary);">
+          Related Comparisons & Guides
+        </h2>
+        <ul class="space-y-2 text-xs">
+          {relatedCompares.map((cmp) => (
+            <li>
+              <a href={`/compare/${cmp.slug}/`} class="font-bold hover:underline" style="color: var(--forest);">
+                ⚖ {cmp.h1}
+              </a>
+            </li>
+          ))}
+          {relatedGuides.map((g) => (
+            <li>
+              <a href={`/resources/${g.slug}/`} class="font-semibold hover:underline" style="color: var(--ink-primary);">
+                ▤ {g.h1}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  </div>
+</BaseLayout>

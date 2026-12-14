@@ -1,0 +1,514 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { SITE } from '../../../config/site';
+import {
+  DATA_AUDIT_DATE,
+  DATA_YEAR,
+  HARDWARE_BY_SLUG,
+  JP_CITIES,
+  computeSolarPayback,
+  formatMoney,
+  formatTariff,
+  getRegionalAffiliateSlug,
+  type HardwareKitSpec,
+} from '../../../data/solar-data';
+
+const cityRows = JP_CITIES.map((city) => {
+  const portable = computeSolarPayback({
+    citySlug: city.slug,
+    systemKey: 'portable1000',
+    orientation: 'south',
+    currency: 'JPY',
+  });
+  const roof = computeSolarPayback({
+    citySlug: city.slug,
+    systemKey: 'roof6000',
+    orientation: 'south',
+    currency: 'JPY',
+  });
+  const utilityName =
+    city.slug === 'tokyo'
+      ? '東京電力エリア'
+      : city.slug === 'osaka'
+        ? '関西電力エリア'
+        : city.slug === 'nagoya'
+          ? '中部電力エリア'
+          : city.slug === 'fukuoka'
+            ? '九州電力エリア'
+            : '北海道電力エリア';
+
+  const noteBadge =
+    city.slug === 'sapporo'
+      ? '高単価・室内運用必須'
+      : city.slug === 'nagoya'
+        ? '冬日照トップクラス'
+        : 'オフグリッド＋防災';
+
+  return {
+    city,
+    utilityName,
+    noteBadge,
+    portable,
+    roof,
+    simUrl: `/ja/?city=${city.slug}&system=portable1000#calculator`,
+  };
+});
+
+const avgYield = Math.round(JP_CITIES.reduce((s, c) => s + c.yieldPerKwp, 0) / JP_CITIES.length);
+const sunniest = [...cityRows].sort((a, b) => b.city.yieldPerKwp - a.city.yieldPerKwp)[0];
+const highestTariff = [...cityRows].sort((a, b) => b.city.defaultTariff - a.city.defaultTariff)[0];
+const fastestPortable = [...cityRows].sort((a, b) => a.portable.paybackYears - b.portable.paybackYears)[0];
+
+// Blackout runtime overview (1kWh LFP usable ~880Wh at 88% inverter efficiency)
+const blackoutOverview = [
+  { item: '家庭用冷蔵庫（平均45W）', runtime: '約 19 時間', role: '停電時の食材保冷ライン' },
+  { item: '在宅PC＋外部モニター（95W）', runtime: '約 9 時間', role: '丸1日の業務電源をオフグリッド化' },
+  { item: 'スマホ充電（15Wh/回）', runtime: '約 55 回', role: '家族の連絡手段・情報収集を確保' },
+  { item: '電気毛布・中設定（50W）', runtime: '約 17 時間', role: '札幌など冬の停電時の防寒対策' },
+];
+
+// Regional JP Hardware Quick Picks
+const jpHardwareConfigs: { slug: HardwareKitSpec['slug']; tag: string; note: string }[] = [
+  {
+    slug: 'jackery',
+    tag: '静音<30dB・防災定番',
+    note: '充電時30dB未満の静音設計とIP68折りたたみパネル。国内サポートと軽量ボディでマンション賃貸に最適。',
+  },
+  {
+    slug: 'ecoflow',
+    tag: '高速充電・アプリ制御',
+    note: '高いソーラー入力上限とアプリの時間帯制御で、毎日の在宅ワーク電源オフグリッド運用に強い。',
+  },
+  {
+    slug: 'bluetti',
+    tag: '2,400W 高出力防災',
+    note: '定格2,400W出力で電子レンジや電気ケトルも稼働。2kWhクラスでファミリー世帯の本格停電対策に対応。',
+  },
+];
+const jpHardware = jpHardwareConfigs.map((cfg) => ({
+  ...cfg,
+  spec: HARDWARE_BY_SLUG[cfg.slug],
+  affSlug: getRegionalAffiliateSlug(cfg.slug, 'ja'),
+}));
+
+// Strictly <= 36 JP chars title (35 chars) & <= 158 chars description
+const pageTitle = '日本主要5都市 太陽光・ポタ電アトラス2026 | WattReturn';
+const pageDesc =
+  '東京・大阪・名古屋・福岡・札幌の日射量と2026年電気代単価で、1kWhポータブル電源＋400Wソーラーの年間節電額・回収年数・停電時稼働時間を一覧比較。';
+
+const hubHreflangs = [
+  { lang: 'en', href: `${SITE.url}/cities/` },
+  { lang: 'de', href: `${SITE.url}/de/staedte/` },
+  { lang: 'fr', href: `${SITE.url}/fr/villes/` },
+  { lang: 'ja', href: `${SITE.url}/ja/cities/` },
+  { lang: 'x-default', href: `${SITE.url}/cities/` },
+];
+
+const faqs = [
+  {
+    q: '日本の5都市で1kWhポータブル電源＋400Wソーラーの回収年数が一番短いのはどこですか？',
+    a: `2026年の電気代単価と日射量を掛け合わせると、高単価の札幌（¥41/kWh）と冬日照が強い名古屋（1,310 kWh/kW）が年間約1.7万円台の節電額で上位となり、最短約${fastestPortable.portable.paybackYears.toFixed(1)}年です。どの都市でも電気代単独では7〜10年かかるため、防災バックアップ価値と合わせて評価するのが現実的です。`,
+  },
+  {
+    q: 'なぜ日本では欧州のような800Wコンセント逆潮流ができないのですか？',
+    a: '日本の電気設備技術基準では一般の100V壁コンセントへ直接電気を戻す（逆潮流）系統連系が認められていません。そのため賃貸マンションでは、ソーラーパネルでポータブル電源を充電し、PC・冷蔵庫・家電へ直接給電するオフグリッド運用が前提になります。',
+  },
+  {
+    q: '停電時に1kWhクラスのポータブル電源で冷蔵庫やスマホは何時間使えますか？',
+    a: '定格1,024WhのLFPポータブル電源（実効容量約880Wh換算）なら、インバーター冷蔵庫（平均45W）で約19時間、在宅ワーク用PC＋モニター（95W）で約9時間、スマホ充電は約55回分を賄えます。晴天日に400Wパネルを併用すれば連日の停電でも充電を継続できます。',
+  },
+];
+
+const collectionLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: '日本主要5都市 太陽光・ポタ電 節電アトラス 2026',
+  description: pageDesc,
+  inLanguage: 'ja',
+  url: `${SITE.url}/ja/cities/`,
+  dateModified: DATA_AUDIT_DATE,
+  publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+  mainEntity: {
+    '@type': 'ItemList',
+    numberOfItems: JP_CITIES.length,
+    itemListElement: JP_CITIES.map((c, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      name: `${c.localName}の太陽光・ポータブル電源節電試算（${c.yieldPerKwp} kWh/kW）`,
+      url: `${SITE.url}/ja/cities/${c.slug}/`,
+    })),
+  },
+};
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: '日本シミュレーター', item: `${SITE.url}/ja/` },
+    { '@type': 'ListItem', position: 2, name: '日本5都市アトラス', item: `${SITE.url}/ja/cities/` },
+  ],
+};
+
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqs.map((f) => ({
+    '@type': 'Question',
+    name: f.q,
+    acceptedAnswer: { '@type': 'Answer', text: f.a },
+  })),
+};
+
+const nextSteps = [
+  {
+    href: '/ja/',
+    label: '日本シミュレーター',
+    title: '自宅の電気代単価と角度で試算',
+    desc: 'ベランダ垂直90°や日影ロス、電気代インフレ率をリアルタイム調整。',
+  },
+  {
+    href: '/ja/compare/jackery-vs-ecoflow/',
+    label: '2大ブランド比較',
+    title: 'Jackery vs EcoFlow 2026 徹底比較',
+    desc: '静音性・充電速度・10年節電額・停電バックアップ性能を日本向けに検証。',
+  },
+  {
+    href: '/resources/portable-solar-payback-japan-2026/',
+    label: '日本リアル解説',
+    title: 'ポータブル電源は本当に元が取れる？',
+    desc: '東京・大阪・札幌の実測目安と、買わなくていい人の条件を正直に解説。',
+  },
+];
+---
+
+<BaseLayout
+  lang="ja"
+  title={pageTitle}
+  description={pageDesc}
+  hreflangLinks={hubHreflangs}
+  jsonLd={[collectionLd, breadcrumbLd, faqLd]}
+  pageType="cities-atlas-ja"
+  nextSteps={nextSteps}
+>
+  <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-11 space-y-10">
+    <!-- Breadcrumb -->
+    <nav aria-label="パンくずリスト" class="flex flex-wrap items-center gap-2 text-xs font-medium" style="color: var(--ink-muted);">
+      <a href="/ja/" class="hover:underline">日本シミュレーター</a>
+      <span>/</span>
+      <span class="font-semibold" style="color: var(--ink-primary);">日本主要5都市アトラス</span>
+    </nav>
+
+    <!-- Compact Nordic #0E4F3C Hero -->
+    <section
+      data-track-sec="ja_cities_hero"
+      class="rounded-[24px] p-6 sm:p-9 text-white shadow-[var(--shadow-hero)]"
+      style="background: linear-gradient(135deg, #0E4F3C 0%, #09382A 100%);"
+    >
+      <div class="flex flex-wrap items-center gap-2 text-xs font-bold tracking-wider">
+        <span class="rounded-full px-3 py-1" style="background: #9FE870; color: #09382A;">
+          日本5都市 節電＆防災アトラス {DATA_YEAR}
+        </span>
+        <span class="rounded-full px-3 py-1 font-mono" style="background: rgba(255,255,255,0.12); color: #E9F9DF;">
+          100V オフグリッド試算 · 検証 {DATA_AUDIT_DATE}
+        </span>
+      </div>
+
+      <h1 class="mt-4 font-display text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.15]">
+        日本主要5都市 太陽光・ポータブル電源 節電アトラス（2026）
+      </h1>
+      <p class="mt-3 max-w-3xl text-sm sm:text-base leading-relaxed" style="color: #D7EBE3;">
+        東京・大阪・名古屋・福岡・札幌の年間日射量と2026年電力単価（¥33〜¥41/kWh）をもとに、
+        「1kWhポータブル電源＋400Wソーラー」の年間節電額、回収年数、停電時の家電稼働時間を一覧比較しました。
+      </p>
+
+      <div class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
+        <div class="rounded-2xl p-3.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[11px]" style="color: #B7D9CC;">5都市 平均日射量</div>
+          <div class="mt-1 font-mono text-xl font-bold tabular-nums" style="color: #9FE870;">{avgYield.toLocaleString('ja-JP')} kWh/kW</div>
+          <div class="text-xs" style="color: #D7EBE3;">南向き 30° 基準</div>
+        </div>
+        <div class="rounded-2xl p-3.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[11px]" style="color: #B7D9CC;">最多日射都市</div>
+          <div class="mt-1 font-mono text-xl font-bold tabular-nums" style="color: #9FE870;">{sunniest.city.localName}</div>
+          <div class="text-xs" style="color: #D7EBE3;">{sunniest.city.yieldPerKwp.toLocaleString('ja-JP')} kWh/kW</div>
+        </div>
+        <div class="rounded-2xl p-3.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[11px]" style="color: #B7D9CC;">最高電気代単価</div>
+          <div class="mt-1 font-mono text-xl font-bold tabular-nums" style="color: #9FE870;">{highestTariff.city.localName} ¥{highestTariff.city.defaultTariff}</div>
+          <div class="text-xs" style="color: #D7EBE3;">1kWhあたりの節電効果大</div>
+        </div>
+        <div class="rounded-2xl p-3.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[11px]" style="color: #B7D9CC;">停電時 冷蔵庫稼働</div>
+          <div class="mt-1 font-mono text-xl font-bold tabular-nums" style="color: #9FE870;">約 19 時間</div>
+          <div class="text-xs" style="color: #D7EBE3;">1kWh LFP（実効880Wh）</div>
+        </div>
+      </div>
+
+      <div class="mt-6 flex flex-wrap items-center gap-3">
+        <a href="/ja/?city=tokyo&system=portable1000#calculator" class="ui-btn-primary px-5 py-2.5 text-xs">
+          日本シミュレーターで試算する →
+        </a>
+        <a href="/ja/compare/jackery-vs-ecoflow/" class="rounded-full px-4 py-2.5 text-xs font-bold transition hover:bg-white/20" style="background: rgba(255,255,255,0.14); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.22);">
+          Jackery vs EcoFlow 比較 →
+        </a>
+      </div>
+    </section>
+
+    <!-- 5-City Japan Benchmark Table -->
+    <section data-track-sec="ja_cities_table" class="space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+            主要5都市 節電額・回収年数 一覧表（{DATA_YEAR}年・JPY換算）
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            1kWhポータブル電源＋400Wソーラー（南30°・オフグリッド運用）と戸建て6kW屋根設置の参考比較。
+          </p>
+        </div>
+        <a href="/cities/" hreflang="en" class="text-xs font-semibold underline underline-offset-4" style="color: var(--ink-muted);">
+          Global 32-City Atlas (EN) →
+        </a>
+      </div>
+
+      <div class="overflow-x-auto rounded-[18px] border shadow-[var(--shadow-soft)]" style="border-color: var(--border-subtle); background: #FFFFFF;">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: var(--bg-mist); color: var(--ink-secondary); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3 font-bold">都市 / 電力エリア</th>
+              <th class="px-4 py-3 font-bold">日射量</th>
+              <th class="px-4 py-3 font-bold">電気代単価</th>
+              <th class="px-4 py-3 font-bold">年間発電量 (400W)</th>
+              <th class="px-4 py-3 font-bold">年間節電額</th>
+              <th class="px-4 py-3 font-bold">電気代回収目安</th>
+              <th class="px-4 py-3 font-bold text-right">試算</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {cityRows.map(({ city, utilityName, portable, simUrl }) => (
+              <tr class="hover:bg-[#F9FCFB] transition-colors">
+                <td class="px-4 py-3 whitespace-nowrap">
+                  <a href={`/ja/cities/${city.slug}/`} class="font-bold hover:underline" style="color: var(--forest);">
+                    {city.localName} →
+                  </a>
+                  <span class="block text-[11px]" style="color: var(--ink-muted);">{utilityName}</span>
+                </td>
+                <td class="px-4 py-3 font-mono tabular-nums font-semibold" style="color: var(--forest);">
+                  {city.yieldPerKwp.toLocaleString('ja-JP')} kWh/kW
+                </td>
+                <td class="px-4 py-3 font-mono tabular-nums font-semibold" style="color: var(--ink-primary);">
+                  {formatTariff(city.defaultTariff, 'JPY')}
+                </td>
+                <td class="px-4 py-3 font-mono tabular-nums" style="color: var(--ink-primary);">
+                  約 {portable.netAnnualKwh.toLocaleString('ja-JP')} kWh
+                </td>
+                <td class="px-4 py-3 font-mono tabular-nums font-bold" style="color: var(--forest);">
+                  {formatMoney(Math.round(portable.year1SavingsLocal), 'JPY')}/年
+                </td>
+                <td class="px-4 py-3 font-mono tabular-nums" style="color: var(--ink-primary);">
+                  <strong>{portable.paybackYears.toFixed(1)} 年</strong>
+                </td>
+                <td class="px-4 py-3 text-right whitespace-nowrap">
+                  <a href={simUrl} class="text-xs font-bold hover:underline" style="color: var(--forest);">
+                    試算する →
+                  </a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 5-City Cards -->
+    <section data-track-sec="ja_cities_cards" class="space-y-4">
+      <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+        都市別シミュレーションカード
+      </h2>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {cityRows.map(({ city, utilityName, noteBadge, portable, roof, simUrl }) => (
+          <article
+            class="rounded-[18px] p-5 flex flex-col justify-between gap-4 transition hover:-translate-y-0.5"
+            style="background: var(--bg-mist); border: 1px solid var(--border-subtle);"
+          >
+            <div class="space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h3 class="font-display text-lg font-bold leading-tight" style="color: var(--ink-primary);">
+                    <a href={`/ja/cities/${city.slug}/`} class="hover:underline">
+                      {city.localName}（{city.name}）
+                    </a>
+                  </h3>
+                  <p class="text-xs mt-0.5" style="color: var(--ink-muted);">{utilityName}</p>
+                </div>
+                <span
+                  class="rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap"
+                  style={city.slug === 'sapporo' ? 'background: #FEF3C7; color: #92400E;' : 'background: #E9F9DF; color: #09382A;'}
+                >
+                  {noteBadge}
+                </span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 rounded-xl p-3 bg-white border" style="border-color: var(--border-subtle);">
+                <div>
+                  <div class="text-[10px] font-semibold" style="color: var(--ink-muted);">年間日射量</div>
+                  <div class="font-mono text-sm font-bold" style="color: var(--forest);">{city.yieldPerKwp.toLocaleString('ja-JP')} kWh/kW</div>
+                </div>
+                <div>
+                  <div class="text-[10px] font-semibold" style="color: var(--ink-muted);">電気代単価</div>
+                  <div class="font-mono text-sm font-bold" style="color: var(--ink-primary);">{formatTariff(city.defaultTariff, 'JPY')}</div>
+                </div>
+                <div>
+                  <div class="text-[10px] font-semibold" style="color: var(--ink-muted);">1kWh＋400W</div>
+                  <div class="font-mono text-sm font-bold" style="color: var(--forest);">{formatMoney(Math.round(portable.year1SavingsLocal), 'JPY')}/年</div>
+                </div>
+                <div>
+                  <div class="text-[10px] font-semibold" style="color: var(--ink-muted);">戸建て6kW参考</div>
+                  <div class="font-mono text-sm font-bold" style="color: var(--ink-primary);">{roof.paybackYears.toFixed(1)} 年回収</div>
+                </div>
+              </div>
+
+              <p class="text-xs leading-relaxed" style="color: var(--ink-secondary);">
+                {city.jaInsight || city.uniqueInsight}
+              </p>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-2 border-t" style="border-color: var(--border-subtle);">
+              <a href={`/ja/cities/${city.slug}/`} class="text-xs font-bold hover:underline" style="color: var(--forest);">
+                月別・防災詳細 →
+              </a>
+              <a href={simUrl} class="rounded-full px-3 py-1.5 text-[11px] font-extrabold" style="background: #9FE870; color: #09382A;">
+                試算を開く
+              </a>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <!-- Blackout Runtime Overview -->
+    <section
+      data-track-sec="ja_cities_blackout"
+      class="rounded-[20px] p-6 sm:p-8 space-y-4"
+      style="background: #FFFBF0; border: 1.5px solid #F59E0B;"
+    >
+      <div>
+        <span class="inline-block rounded-full px-3 py-1 text-xs font-extrabold" style="background: #FEF3C7; color: #92400E;">
+          防災バックアップ基準（実効容量 約880Wh）
+        </span>
+        <h2 class="mt-2 font-display text-xl sm:text-2xl font-bold" style="color: #78350F;">
+          地震・台風による停電時の家電稼働目安（1kWh LFP電源）
+        </h2>
+        <p class="mt-1 text-sm" style="color: #451A03;">
+          日本ではコンセント逆潮流ができないため、「電気代回収（約7〜10年）」だけでなく「停電時のライフライン維持」を合算して選ぶのが鉄則です。
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {blackoutOverview.map((b) => (
+          <div class="rounded-xl bg-white p-4 border" style="border-color: #FDE68A;">
+            <div class="text-xs font-bold" style="color: #78350F;">{b.item}</div>
+            <div class="mt-1 font-mono text-xl font-extrabold" style="color: #0E4F3C;">{b.runtime}</div>
+            <div class="mt-1 text-xs" style="color: var(--ink-secondary);">{b.role}</div>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <!-- Regional JP Hardware Picks -->
+    <section
+      data-track-sec="ja_cities_hardware"
+      class="rounded-[20px] p-6 sm:p-8 space-y-5"
+      style="background: var(--bg-mist); border: 1px solid var(--border-subtle);"
+    >
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="font-display text-xl sm:text-2xl font-bold" style="color: var(--ink-primary);">
+            日本国内正規品 100V対応ポータブル電源・ソーラー厳選3社（{DATA_YEAR}）
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            PSE適合・50Hz/60Hz切替対応・LFPリン酸鉄リチウム電池採用の国内サポートモデル。
+          </p>
+        </div>
+        <a href="/ja/compare/jackery-vs-ecoflow/" class="text-xs font-bold underline underline-offset-4" style="color: var(--forest);">
+          Jackery vs EcoFlow 詳細比較 →
+        </a>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {jpHardware.map((item) => (
+          <div class="rounded-2xl bg-white p-5 border flex flex-col justify-between gap-4" style="border-color: var(--border-subtle);">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="rounded-full px-2.5 py-0.5 text-[10px] font-extrabold" style="background: #E9F9DF; color: #09382A;">
+                  {item.tag}
+                </span>
+                <span class="font-mono text-xs font-bold" style="color: var(--forest);">{item.spec.priceJpy}</span>
+              </div>
+              <h3 class="font-display text-lg font-bold" style="color: var(--ink-primary);">{item.spec.brand}</h3>
+              <p class="text-xs font-mono" style="color: var(--ink-muted);">{item.spec.flagshipModel} · {item.spec.acOutputW}W AC</p>
+              <p class="text-xs leading-relaxed" style="color: var(--ink-secondary);">{item.note}</p>
+            </div>
+            <a
+              href={`/api/go?p=${item.affSlug}&pos=ja_cities_hub`}
+              target="_blank"
+              rel="sponsored nofollow noopener"
+              class="ui-btn-forest w-full text-center py-2.5 px-3 text-xs"
+            >
+              {item.spec.brand} 日本公式価格を見る →
+            </a>
+          </div>
+        ))}
+      </div>
+
+      <p class="text-[11px]" style="color: var(--ink-muted);">
+        <strong>広告開示：</strong><code class="font-mono">/api/go</code> 経由のリンクは日本公式ストアのアフィリエイトリンクを含みますが、購入者の追加負担はありません。
+      </p>
+    </section>
+
+    <!-- 試算モデルの前提条件 (<ul> for structured transparency) -->
+    <section
+      data-track-sec="ja_cities_methodology"
+      class="rounded-[20px] p-6 sm:p-8 space-y-4"
+      style="background: var(--bg-mist); border: 1px solid var(--border-subtle);"
+    >
+      <h2 class="font-display text-xl sm:text-2xl font-bold" style="color: var(--ink-primary);">
+        日本主要5都市の試算モデル・前提条件（{DATA_YEAR}年基準）
+      </h2>
+      <ul class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm leading-relaxed" style="color: var(--ink-secondary);">
+        <li class="rounded-xl bg-white p-4 border" style="border-color: var(--border-subtle);">
+          <strong class="block mb-1" style="color: var(--ink-primary);">1. 地域別の12ヶ月日射カーブを反映</strong>
+          太平洋側の冬晴れ（東京・名古屋・大阪）と積雪寒冷地（札幌）の季節変動を月別にモデル化しています。
+        </li>
+        <li class="rounded-xl bg-white p-4 border" style="border-color: var(--border-subtle);">
+          <strong class="block mb-1" style="color: var(--ink-primary);">2. 日本100Vオフグリッド基準（逆潮流なし）</strong>
+          賃貸の壁コンセントへの売電・逆潮流は不可のため、ポータブル電源へ充電し家電へ直接給電する実運用（変換効率88%）で計算しています。
+        </li>
+        <li class="rounded-xl bg-white p-4 border" style="border-color: var(--border-subtle);">
+          <strong class="block mb-1" style="color: var(--ink-primary);">3. 2026年の各電力エリア従量単価を適用</strong>
+          東京¥37・大阪¥34・名古屋¥35・福岡¥33・札幌¥41/kWhを基準値とし、年2.5%の電気代上昇とパネル・LFP劣化を織り込んでいます。
+        </li>
+        <li class="rounded-xl bg-white p-4 border" style="border-color: var(--border-subtle);">
+          <strong class="block mb-1" style="color: var(--ink-primary);">4. 防災価値と節電額を切り分けて評価</strong>
+          電気代単独の回収年数（約7〜10年）を隠さず提示した上で、停電時の冷蔵庫・PC・スマホ稼働時間を合わせて判断できます。
+        </li>
+      </ul>
+    </section>
+
+    <!-- 3 Japanese FAQs -->
+    <section data-track-sec="ja_cities_faq" class="space-y-3">
+      <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+        日本5都市 太陽光・ポータブル電源のよくある質問
+      </h2>
+      {faqs.map((f) => (
+        <details class="rounded-2xl bg-white p-5 border" style="border-color: var(--border-subtle);" open>
+          <summary class="cursor-pointer font-display text-base font-bold list-none flex items-center justify-between gap-2" style="color: var(--ink-primary);">
+            <span>{f.q}</span>
+            <span class="font-mono text-xs" style="color: var(--forest);">+</span>
+          </summary>
+          <p class="mt-2 text-sm leading-relaxed" style="color: var(--ink-secondary);">{f.a}</p>
+        </details>
+      ))}
+    </section>
+  </div>
+</BaseLayout>

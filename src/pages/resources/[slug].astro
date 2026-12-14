@@ -1,0 +1,591 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SITE } from '../../config/site';
+import {
+  COMPARE_PAGES,
+  DATA_AUDIT_DATE,
+  DATA_YEAR,
+  GUIDES,
+  HARDWARE_BY_SLUG,
+  computeSolarPayback,
+  formatMoney,
+  formatTariff,
+  getRegionalAffiliateSlug,
+  type GuideSpec,
+  type HardwareKitSpec,
+} from '../../data/solar-data';
+
+export function getStaticPaths() {
+  return GUIDES.map((guide) => ({
+    params: { slug: guide.slug },
+    props: { guide },
+  }));
+}
+
+interface Props {
+  guide: GuideSpec;
+}
+
+const { guide } = Astro.props;
+
+// Guarantee rendered <title> stays strictly <= 60 chars (including HTML entity length)
+const GUIDE_TITLE_OVERRIDES: Record<string, string> = {
+  'kit-solaire-plug-and-play-rentabilite-france-2026': 'Kit Solaire Plug & Play France 2026 : Rentabilité',
+  'smart-meter-zero-export-shelly-3em-guide': 'Shelly Pro 3EM Zero-Export Balcony Battery Guide (2026)',
+};
+const buildSafeTitle = (slug: string, raw: string): string => {
+  if (GUIDE_TITLE_OVERRIDES[slug]) return GUIDE_TITLE_OVERRIDES[slug];
+  if (raw.length <= 47) return raw; // BaseLayout appends " | WattReturn" -> <= 60 chars
+  if (raw.length <= 60) return raw; // BaseLayout keeps raw as-is -> <= 60 chars
+  const trimmed = raw.slice(0, 58).replace(/\s+\S*$/, '').replace(/[,;:\s–-]+$/, '');
+  return trimmed.length > 48 ? trimmed : `${trimmed} (2026)`;
+};
+const pageTitle = buildSafeTitle(guide.slug, guide.title);
+const pageDesc = guide.description.length <= 158 ? guide.description : guide.description.slice(0, 155) + '…';
+
+// Build a topic-matched 2026 live-computed benchmark table for every single guide
+interface BenchmarkRow {
+  label: string;
+  col2: string;
+  col3: string;
+  col4: string;
+  col5: string;
+  href?: string;
+}
+
+let tableHeading = '2026 Modeled Payback Benchmark';
+let tableHeaders: [string, string, string, string, string] = ['City / Setup', 'Tariff', 'Annual Harvest', 'Payback', '10-Yr Net'];
+let tableRows: BenchmarkRow[] = [];
+
+if (guide.slug === 'battery-vs-no-battery-800w-payback') {
+  tableHeading = 'Bare 880Wp vs 2,000Wp + 3.2 kWh Battery (4-City 2026 Proof)';
+  tableHeaders = ['City', '880Wp Bare Payback', '2,000Wp + 3.2 kWh', 'Marginal Battery Yrs', '10-Yr Battery Delta'];
+  tableRows = ['berlin', 'munich', 'paris', 'madrid'].map((slug) => {
+    const bare = computeSolarPayback({ citySlug: slug, systemKey: 'balcony800', orientation: 'south' });
+    const bat = computeSolarPayback({ citySlug: slug, systemKey: 'balcony2000_bat32', orientation: 'south' });
+    return {
+      label: `${bare.city.name} (${formatTariff(bare.tariffLocal, bare.currency.code)})`,
+      col2: `${bare.paybackYears.toFixed(1)} yrs (${formatMoney(Math.round(bare.year1SavingsLocal), bare.currency.code)}/yr)`,
+      col3: `${bat.paybackYears.toFixed(1)} yrs (${formatMoney(Math.round(bat.year1SavingsLocal), bat.currency.code)}/yr)`,
+      col4: `${bat.batteryComparison.marginalPaybackYears.toFixed(1)} yrs`,
+      col5: `${bat.batteryComparison.tenYearDeltaLocal >= 0 ? '+' : ''}${formatMoney(bat.batteryComparison.tenYearDeltaLocal, bat.currency.code)}`,
+      href: `/cities/${slug}/`,
+    };
+  });
+} else if (guide.slug === 'balkonkraftwerk-800w-amortisation-2026') {
+  tableHeading = 'DACH Städte-Vergleich 2026 (Solarpaket I, Süd 30°, 58 % Tagesverbrauch)';
+  tableHeaders = ['Stadt', 'Ertrag / Tarif', '880Wp Ohne Akku', '2.000Wp + 3,2 kWh', 'Akku-Zusatz-Amort.'];
+  tableRows = ['berlin', 'munich', 'hamburg', 'freiburg', 'cologne'].map((slug) => {
+    const bare = computeSolarPayback({ citySlug: slug, systemKey: 'balcony800', orientation: 'south' });
+    const bat = computeSolarPayback({ citySlug: slug, systemKey: 'balcony2000_bat32', orientation: 'south' });
+    return {
+      label: bare.city.localName,
+      col2: `${bare.city.yieldPerKwp} kWh/kWp · ${formatTariff(bare.tariffLocal, bare.currency.code)}`,
+      col3: `${bare.paybackYears.toFixed(1)} J. (${formatMoney(Math.round(bare.year1SavingsLocal), bare.currency.code)}/J)`,
+      col4: `${bat.paybackYears.toFixed(1)} J. (${formatMoney(Math.round(bat.year1SavingsLocal), bat.currency.code)}/J)`,
+      col5: `${bat.batteryComparison.marginalPaybackYears.toFixed(1)} J.`,
+      href: `/cities/${slug}/`,
+    };
+  });
+} else if (guide.slug === 'kit-solaire-plug-and-play-rentabilite-france-2026') {
+  tableHeading = 'Comparatif Villes Françaises 2026 (Tarif Bleu EDF ~0,25 €/kWh)';
+  tableHeaders = ['Ville', 'Ensoleillement', 'Kit 880Wc Sans Batterie', '2 000Wc + 3,2 kWh', 'Gain Net 10 Ans (880Wc)'];
+  tableRows = ['paris', 'lyon', 'marseille', 'toulouse', 'lille'].map((slug) => {
+    const bare = computeSolarPayback({ citySlug: slug, systemKey: 'balcony800', orientation: 'south' });
+    const bat = computeSolarPayback({ citySlug: slug, systemKey: 'balcony2000_bat32', orientation: 'south' });
+    return {
+      label: bare.city.localName,
+      col2: `${bare.city.yieldPerKwp} kWh/kWc`,
+      col3: `${bare.paybackYears.toFixed(1)} ans (${formatMoney(Math.round(bare.year1SavingsLocal), bare.currency.code)}/an)`,
+      col4: `${bat.paybackYears.toFixed(1)} ans (${bat.batteryComparison.marginalPaybackYears.toFixed(1)} ans accu)`,
+      col5: `+${formatMoney(bare.tenYearNetLocal, bare.currency.code)}`,
+      href: `/cities/${slug}/`,
+    };
+  });
+} else if (guide.slug === 'portable-solar-payback-japan-2026') {
+  tableHeading = '主要5都市 リアル試算（400Wパネル＋1kWhポータブル電源・2026）';
+  tableHeaders = ['都市', '電気代単価', '年間発電量', '年間節電目安', '電気代のみの回収年数'];
+  tableRows = ['tokyo', 'osaka', 'nagoya', 'fukuoka', 'sapporo'].map((slug) => {
+    const port = computeSolarPayback({ citySlug: slug, systemKey: 'portable1000', orientation: 'south' });
+    return {
+      label: `${port.city.localName} (${port.city.name})`,
+      col2: formatTariff(port.tariffLocal, port.currency.code),
+      col3: `${port.netAnnualKwh} kWh/年`,
+      col4: `${formatMoney(Math.round(port.year1SavingsLocal), port.currency.code)}/年`,
+      col5: `${port.paybackYears.toFixed(1)} 年`,
+      href: `/cities/${slug}/`,
+    };
+  });
+} else if (guide.slug === 'east-west-vs-south-balcony-solar-clipping') {
+  tableHeading = 'South 30° vs East–West 15° on a Bare 1,760Wp / 800W Array (2026)';
+  tableHeaders = ['City', 'South 30° (Clip %)', 'East–West 15° (Clip %)', 'South Savings / Payback', 'East–West Savings / Payback'];
+  tableRows = ['leipzig', 'berlin', 'munich', 'frankfurt'].map((slug) => {
+    const s = computeSolarPayback({ citySlug: slug, systemKey: 'balcony1600', orientation: 'south' });
+    const ew = computeSolarPayback({ citySlug: slug, systemKey: 'balcony1600', orientation: 'eastwest' });
+    return {
+      label: s.city.name,
+      col2: `${s.netAnnualKwh} kWh (${s.clippingLossPct}% clip)`,
+      col3: `${ew.netAnnualKwh} kWh (${ew.clippingLossPct}% clip)`,
+      col4: `${formatMoney(Math.round(s.year1SavingsLocal), s.currency.code)}/yr · ${s.paybackYears.toFixed(1)} yrs`,
+      col5: `${formatMoney(Math.round(ew.year1SavingsLocal), ew.currency.code)}/yr · ${ew.paybackYears.toFixed(1)} yrs`,
+      href: `/cities/${slug}/`,
+    };
+  });
+} else if (guide.slug === 'vertical-90-degree-balcony-railing-solar-yield') {
+  tableHeading = 'South 30° Tilt vs Vertical 90° Railing (880Wp Bare Kit, 2026)';
+  tableHeaders = ['City', 'South 30° Yield', 'Vertical 90° Yield', '90° Year-1 Savings', '90° Payback / 10-Yr Net'];
+  tableRows = ['dusseldorf', 'berlin', 'cologne', 'munich', 'graz'].map((slug) => {
+    const s = computeSolarPayback({ citySlug: slug, systemKey: 'balcony800', orientation: 'south' });
+    const v = computeSolarPayback({ citySlug: slug, systemKey: 'balcony800', orientation: 'balcony90' });
+    return {
+      label: s.city.name,
+      col2: `${s.netAnnualKwh} kWh/yr`,
+      col3: `${v.netAnnualKwh} kWh/yr`,
+      col4: `${formatMoney(Math.round(v.year1SavingsLocal), v.currency.code)}/yr`,
+      col5: `${v.paybackYears.toFixed(1)} yrs · +${formatMoney(v.tenYearNetLocal, v.currency.code)}`,
+      href: `/cities/${slug}/`,
+    };
+  });
+} else if (guide.slug === 'utah-hb340-us-balcony-solar-legality-2026') {
+  tableHeading = 'US Cities 2026: Plug-In Legality, Tariff & Realistic Payback';
+  tableHeaders = ['US City', '2026 Tariff', 'Legal Renter Path', 'Portable 1 kWh Payback', '6 kWp Rooftop Payback'];
+  tableRows = ['salt-lake-city', 'los-angeles', 'new-york', 'boston', 'austin'].map((slug) => {
+    const p = computeSolarPayback({ citySlug: slug, systemKey: 'portable1000', orientation: 'south' });
+    const r = computeSolarPayback({ citySlug: slug, systemKey: 'roof6000', orientation: 'south' });
+    return {
+      label: p.city.name,
+      col2: formatTariff(p.tariffLocal, p.currency.code),
+      col3: slug === 'salt-lake-city' ? 'HB 340 ≤1,200W Plug-In' : 'Off-Grid Portable (NEC)',
+      col4: `${p.paybackYears.toFixed(1)} yrs (${formatMoney(Math.round(p.year1SavingsLocal), p.currency.code)}/yr)`,
+      col5: `${r.paybackYears.toFixed(1)} yrs (+${formatMoney(r.tenYearNetLocal, r.currency.code)} 10-yr)`,
+      href: `/cities/${slug}/`,
+    };
+  });
+} else {
+  tableHeading = 'Fixed-Watt vs Smart-Meter Self-Use Impact (2,000Wp + 3.2 kWh, 2026)';
+  tableHeaders = ['City', '40% Base (Fixed)', '58% Standard', '78% Shelly 3EM', 'Payback Cut'];
+  tableRows = ['frankfurt', 'berlin', 'munich', 'stuttgart'].map((slug) => {
+    const low = computeSolarPayback({ citySlug: slug, systemKey: 'balcony2000_bat32', orientation: 'south', daytimeUsagePct: 40 });
+    const mid = computeSolarPayback({ citySlug: slug, systemKey: 'balcony2000_bat32', orientation: 'south', daytimeUsagePct: 58 });
+    const hi = computeSolarPayback({ citySlug: slug, systemKey: 'balcony2000_bat32', orientation: 'south', daytimeUsagePct: 78 });
+    const savedYrs = Math.max(0.2, low.paybackYears - hi.paybackYears);
+    return {
+      label: low.city.name,
+      col2: `${low.paybackYears.toFixed(1)} yrs (${formatMoney(Math.round(low.year1SavingsLocal), low.currency.code)}/yr)`,
+      col3: `${mid.paybackYears.toFixed(1)} yrs (${formatMoney(Math.round(mid.year1SavingsLocal), mid.currency.code)}/yr)`,
+      col4: `${hi.paybackYears.toFixed(1)} yrs (${formatMoney(Math.round(hi.year1SavingsLocal), hi.currency.code)}/yr)`,
+      col5: `−${savedYrs.toFixed(1)} yrs faster`,
+      href: `/cities/${slug}/`,
+    };
+  });
+}
+
+// Tailored top 3 hardware recommendations
+const kitSlugs: HardwareKitSpec['slug'][] =
+  guide.lang === 'ja' || guide.slug.includes('utah')
+    ? ['jackery', 'ecoflow', 'bluetti']
+    : ['anker-solix', 'zendure', 'ecoflow'];
+const recommendedKits = kitSlugs.map((s) => HARDWARE_BY_SLUG[s]).filter(Boolean);
+
+const relatedGuides = GUIDES.filter((g) => g.slug !== guide.slug).slice(0, 3);
+const relatedCompares = COMPARE_PAGES.slice(0, 3);
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: guide.h1,
+    description: pageDesc,
+    inLanguage: guide.lang,
+    datePublished: guide.updated,
+    dateModified: DATA_AUDIT_DATE,
+    author: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+    publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+    mainEntityOfPage: `${SITE.url}/resources/${guide.slug}/`,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE.url}/` },
+      { '@type': 'ListItem', position: 2, name: 'Guides', item: `${SITE.url}/resources/` },
+      { '@type': 'ListItem', position: 3, name: guide.category, item: `${SITE.url}/resources/${guide.slug}/` },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: guide.faq.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+
+const nextSteps = [
+  {
+    href: guide.presetHref,
+    label: 'Live Preset',
+    title: guide.presetLabel.replace(/\s*→\s*$/, ''),
+    desc: 'Open this exact scenario in the interactive WattReturn payback simulator.',
+  },
+  {
+    href: '/compare/',
+    label: 'Hardware Verdicts',
+    title: 'Compare 2026 Solar Battery Kits',
+    desc: 'Anker SOLIX, EcoFlow, Zendure, Jackery, and BLUETTI side-by-side ROI.',
+  },
+  {
+    href: '/cities/',
+    label: '32-City Atlas',
+    title: 'Check Your City’s 2026 Yield',
+    desc: 'Compare 32 cities across DE, AT, CH, FR, JP, US, UK, and Spain.',
+  },
+];
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDesc}
+  lang={guide.lang}
+  pageType="resource-guide"
+  jsonLd={jsonLd}
+  nextSteps={nextSteps}
+>
+  <article class="mx-auto max-w-4xl px-4 py-7 sm:px-6 sm:py-11 space-y-9">
+    <!-- Breadcrumb -->
+    <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-2 text-xs font-medium" style="color: var(--ink-muted);">
+      <a href="/" class="hover:underline">Home</a>
+      <span>/</span>
+      <a href="/resources/" class="hover:underline">Guides</a>
+      <span>/</span>
+      <span class="font-semibold" style="color: var(--ink-primary);">{guide.category}</span>
+    </nav>
+
+    <!-- Front-Loaded Header + TL;DR Proof Box (First 3 Lines) -->
+    <header data-track-sec="guide_hero" class="space-y-5">
+      <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+        <span class="rounded-full px-3 py-1 font-mono uppercase" style="background: #0E4F3C; color: #9FE870;">
+          {guide.lang.toUpperCase()} · {guide.category}
+        </span>
+        <span class="font-mono" style="color: var(--ink-muted);">
+          Updated {guide.updated} · {guide.readMinutes} min read
+        </span>
+      </div>
+
+      <h1 class="font-display text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.1]" style="color: var(--ink-primary);">
+        {guide.h1}
+      </h1>
+
+      <!-- TL;DR Proof Box -->
+      <div
+        class="rounded-[20px] p-5 sm:p-7 text-white shadow-[var(--shadow-hero)] space-y-4"
+        style="background: linear-gradient(135deg, #0E4F3C 0%, #09382A 100%);"
+      >
+        <div class="text-xs font-extrabold uppercase tracking-wider" style="color: #9FE870;">
+          TL;DR: Verified {DATA_YEAR} Numbers
+        </div>
+        <p class="text-sm sm:text-base leading-relaxed font-medium" style="color: #ECF7F2;">
+          {guide.tldr}
+        </p>
+        <div class="flex flex-wrap items-center gap-3 pt-1">
+          <a href={guide.presetHref} class="ui-btn-primary spring-press inline-flex items-center px-5 py-2.5 text-sm">
+            {guide.presetLabel}
+          </a>
+          <code class="rounded-full px-3 py-1 font-mono text-[11px]" style="background: rgba(0,0,0,0.25); color: #C3DED4;">
+            {guide.presetHref}
+          </code>
+        </div>
+      </div>
+    </header>
+
+    <!-- Editorial Sections -->
+    <div data-track-sec="guide_body" class="space-y-8">
+      {guide.sections.map((sec) => (
+        <section class="space-y-3.5">
+          <h2 class="font-display text-2xl font-bold leading-snug" style="color: var(--ink-primary);">
+            {sec.heading}
+          </h2>
+          {sec.paragraphs.map((p) => (
+            <p class="text-base leading-relaxed" style="color: var(--ink-secondary);">
+              {p}
+            </p>
+          ))}
+          {sec.bullets && sec.bullets.length > 0 && (
+            <ul class="space-y-2.5 rounded-2xl p-5" style="background: var(--bg-mist); border: 1px solid var(--border-subtle);">
+              {sec.bullets.map((b) => (
+                <li class="flex gap-2.5 text-sm leading-relaxed" style="color: var(--ink-primary);">
+                  <span class="font-mono font-bold mt-0.5" style="color: var(--forest);">→</span>
+                  <span>{b}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ))}
+    </div>
+
+    <!-- Live-Computed 2026 Quantitative Benchmark Table -->
+    <section data-track-sec="guide_benchmark_table" class="space-y-3.5">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+          {tableHeading}
+        </h2>
+        <a href={guide.presetHref} class="text-xs font-bold underline underline-offset-4" style="color: var(--forest);">
+          Customize in Simulator →
+        </a>
+      </div>
+
+      <div class="overflow-x-auto rounded-[18px] border bg-white shadow-[var(--shadow-soft)]" style="border-color: var(--border-subtle);">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: var(--bg-mist); color: var(--ink-secondary); border-bottom: 1px solid var(--border-subtle);">
+              {tableHeaders.map((h) => (
+                <th class="px-4 py-3 font-bold">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {tableRows.map((row) => (
+              <tr class="hover:bg-[#F9FCFB]">
+                <td class="px-4 py-3 font-bold" style="color: var(--ink-primary);">
+                  {row.href ? (
+                    <a href={row.href} class="hover:underline" style="color: var(--forest);">{row.label}</a>
+                  ) : row.label}
+                </td>
+                <td class="px-4 py-3 font-mono text-xs tabular-nums">{row.col2}</td>
+                <td class="px-4 py-3 font-mono text-xs tabular-nums">{row.col3}</td>
+                <td class="px-4 py-3 font-mono text-xs tabular-nums font-semibold" style="color: var(--forest);">{row.col4}</td>
+                <td class="px-4 py-3 font-mono text-xs tabular-nums font-bold">{row.col5}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    {guide.slug === 'portable-solar-payback-japan-2026' && (
+      <section data-track-sec="japan_utility_blackout_table" class="space-y-4">
+        <div>
+          <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+            2026年 日本の電力単価（従量電灯）と1kWh停電時稼働時間目安
+          </h2>
+          <p class="mt-1 text-sm leading-relaxed" style="color: var(--ink-secondary);">
+            日本の賃貸マンションでは系統連系（100Vコンセント逆潮流）が認められないため、ポータブル電源＋ソーラーパネルの評価は「地域別の従量電灯単価」と「停電時の実稼働時間（実効約880Wh、変換効率88%換算）」の両面で行うのが現実的です。
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="overflow-x-auto rounded-[18px] border bg-white shadow-[var(--shadow-soft)]" style="border-color: var(--border-subtle);">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr style="background: var(--bg-mist); color: var(--ink-secondary); border-bottom: 1px solid var(--border-subtle);">
+                  <th class="px-3.5 py-2.5 font-bold">都市・電力エリア</th>
+                  <th class="px-3.5 py-2.5 font-bold">2026 基準単価</th>
+                  <th class="px-3.5 py-2.5 font-bold">第3段階/運用ポイント</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y" style="border-color: var(--border-subtle);">
+                <tr class="hover:bg-[#F9FCFB]">
+                  <td class="px-3.5 py-2.5 font-bold"><a href="/ja/cities/tokyo/" class="hover:underline" style="color: var(--forest);">東京 (TEPCO)</a></td>
+                  <td class="px-3.5 py-2.5 font-mono font-bold">¥37/kWh</td>
+                  <td class="px-3.5 py-2.5">300kWh超は約40円台・冬晴れ安定</td>
+                </tr>
+                <tr class="hover:bg-[#F9FCFB]">
+                  <td class="px-3.5 py-2.5 font-bold"><a href="/ja/cities/osaka/" class="hover:underline" style="color: var(--forest);">大阪 (KEPCO)</a></td>
+                  <td class="px-3.5 py-2.5 font-mono font-bold">¥34/kWh</td>
+                  <td class="px-3.5 py-2.5">瀬戸内気候で1,265 kWh/kWの高日射</td>
+                </tr>
+                <tr class="hover:bg-[#F9FCFB]">
+                  <td class="px-3.5 py-2.5 font-bold"><a href="/ja/cities/nagoya/" class="hover:underline" style="color: var(--forest);">名古屋 (中部)</a></td>
+                  <td class="px-3.5 py-2.5 font-mono font-bold">¥35/kWh</td>
+                  <td class="px-3.5 py-2.5">全国屈指の冬晴れ (1,310 kWh/kW)</td>
+                </tr>
+                <tr class="hover:bg-[#F9FCFB]">
+                  <td class="px-3.5 py-2.5 font-bold"><a href="/ja/cities/fukuoka/" class="hover:underline" style="color: var(--forest);">福岡 (九州)</a></td>
+                  <td class="px-3.5 py-2.5 font-mono font-bold">¥33/kWh</td>
+                  <td class="px-3.5 py-2.5">春夏中心・IP67/IP68防水パネル推奨</td>
+                </tr>
+                <tr class="hover:bg-[#F9FCFB]">
+                  <td class="px-3.5 py-2.5 font-bold"><a href="/ja/cities/sapporo/" class="hover:underline" style="color: var(--forest);">札幌 (HEPCO)</a></td>
+                  <td class="px-3.5 py-2.5 font-mono font-bold">¥41/kWh</td>
+                  <td class="px-3.5 py-2.5">高単価だが0℃以下は室内設置が必須</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="overflow-x-auto rounded-[18px] border bg-white shadow-[var(--shadow-soft)]" style="border-color: var(--border-subtle);">
+            <table class="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr style="background: var(--bg-mist); color: var(--ink-secondary); border-bottom: 1px solid var(--border-subtle);">
+                  <th class="px-3.5 py-2.5 font-bold">停電時 接続家電</th>
+                  <th class="px-3.5 py-2.5 font-bold">平均消費電力</th>
+                  <th class="px-3.5 py-2.5 font-bold">1kWh 稼働目安</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y" style="border-color: var(--border-subtle);">
+                <tr class="hover:bg-[#F9FCFB]">
+                  <td class="px-3.5 py-2.5 font-bold" style="color: var(--ink-primary);">家庭用冷蔵庫 (Fridge)</td>
+                  <td class="px-3.5 py-2.5 font-mono">50–70 W (間欠)</td>
+                  <td class="px-3.5 py-2.5 font-mono font-bold" style="color: var(--forest);">約 12–16 時間</td>
+                </tr>
+                <tr class="hover:bg-[#F9FCFB]">
+                  <td class="px-3.5 py-2.5 font-bold" style="color: var(--ink-primary);">在宅ワーク一式 (WFH Desk)</td>
+                  <td class="px-3.5 py-2.5 font-mono">約 85 W (PC+Wi-Fi)</td>
+                  <td class="px-3.5 py-2.5 font-mono font-bold" style="color: var(--forest);">約 10 時間</td>
+                </tr>
+                <tr class="hover:bg-[#F9FCFB]">
+                  <td class="px-3.5 py-2.5 font-bold" style="color: var(--ink-primary);">スマートフォン充電</td>
+                  <td class="px-3.5 py-2.5 font-mono">15 Wh / 回</td>
+                  <td class="px-3.5 py-2.5 font-mono font-bold" style="color: var(--forest);">約 55 回以上</td>
+                </tr>
+                <tr class="hover:bg-[#F9FCFB]">
+                  <td class="px-3.5 py-2.5 font-bold" style="color: var(--ink-primary);">LED照明・防災ラジオ</td>
+                  <td class="px-3.5 py-2.5 font-mono">10 W 連続</td>
+                  <td class="px-3.5 py-2.5 font-mono font-bold" style="color: var(--forest);">約 85 時間以上</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    )}
+
+    <!-- Dedicated "When to Walk Away" Callout -->
+    <section
+      data-track-sec="guide_walk_away"
+      class="rounded-[20px] p-6 space-y-2.5"
+      style="background: #FFFBF0; border: 1.5px solid #F59E0B;"
+    >
+      <div class="inline-block rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wider" style="background: #FEF3C7; color: #92400E;">
+        When to Walk Away
+      </div>
+      <h2 class="font-display text-xl font-bold" style="color: #78350F;">
+        Skip This Purchase If These Conditions Apply
+      </h2>
+      <p class="text-sm sm:text-base leading-relaxed font-medium" style="color: #451A03;">
+        {guide.walkAway}
+      </p>
+    </section>
+
+    <!-- Winner-First Affiliate Recommendation Strip -->
+    <section data-track-sec="guide_hardware" class="space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+            Top Recommended {DATA_YEAR} Kits (Winner-First)
+          </h2>
+          <p class="mt-0.5 text-sm" style="color: var(--ink-secondary);">
+            Vetted on real €/kWh payback, MPPT count, and zero-export or off-grid compliance.
+          </p>
+        </div>
+        <a href="/compare/" class="text-xs font-bold underline underline-offset-4" style="color: var(--forest);">
+          Full 5-Brand Spec Table →
+        </a>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {recommendedKits.map((kit, idx) => (
+          <div
+            class="rounded-[18px] p-5 bg-white border flex flex-col justify-between gap-3.5 shadow-[var(--shadow-soft)]"
+            style={`border-color: ${idx === 0 ? '#0E4F3C' : 'var(--border-subtle)'};`}
+          >
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span
+                  class="rounded-full px-2.5 py-0.5 text-[10px] font-extrabold"
+                  style={idx === 0 ? 'background: #9FE870; color: #09382A;' : 'background: #F2F7F5; color: #0E4F3C;'}
+                >
+                  {kit.badge}
+                </span>
+                <span class="font-mono text-xs font-bold" style="color: var(--ink-primary);">
+                  {guide.lang === 'ja' ? kit.priceJpy : kit.priceEur}
+                </span>
+              </div>
+              <h3 class="font-display text-base font-bold" style="color: var(--ink-primary);">
+                {kit.brand} {kit.flagshipModel}
+              </h3>
+              <p class="text-xs leading-relaxed" style="color: var(--ink-secondary);">
+                {kit.summary}
+              </p>
+            </div>
+            <a
+              href={`/api/go?p=${getRegionalAffiliateSlug(kit.slug, guide.lang)}&pos=guide_${guide.slug}`}
+              target="_blank"
+              rel="sponsored nofollow noopener"
+              class={`w-full text-center py-2.5 px-3 text-xs font-extrabold ${idx === 0 ? 'ui-btn-primary' : 'ui-btn-forest'}`}
+            >
+              Check {kit.brand} →
+            </a>
+          </div>
+        ))}
+      </div>
+
+      <p class="text-[11px] leading-relaxed" style="color: var(--ink-muted);">
+        Editorial disclosure: WattReturn is 100% free and reader-supported. Outbound links route via <code>/api/go</code>; we may earn an affiliate commission at zero extra cost to you.
+      </p>
+    </section>
+
+    <!-- Guide FAQ -->
+    {guide.faq.length > 0 && (
+      <section data-track-sec="guide_faq" class="space-y-3">
+        <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+          Frequently Asked Questions
+        </h2>
+        {guide.faq.map((f) => (
+          <details class="rounded-2xl bg-white p-5 border" style="border-color: var(--border-subtle);" open>
+            <summary class="cursor-pointer font-display text-base font-bold list-none flex items-center justify-between gap-2" style="color: var(--ink-primary);">
+              <span>{f.q}</span>
+              <span class="font-mono text-xs" style="color: var(--forest);">+</span>
+            </summary>
+            <p class="mt-2 text-sm leading-relaxed" style="color: var(--ink-secondary);">{f.a}</p>
+          </details>
+        ))}
+      </section>
+    )}
+
+    <!-- Internal Links: Cities, Comparisons & Related Guides -->
+    <section
+      data-track-sec="guide_related_links"
+      class="rounded-[18px] p-6 grid grid-cols-1 md:grid-cols-2 gap-6"
+      style="background: var(--bg-mist); border: 1px solid var(--border-subtle);"
+    >
+      <div class="space-y-2.5">
+        <h2 class="font-display text-lg font-bold" style="color: var(--ink-primary);">
+          More Technical Guides
+        </h2>
+        <ul class="space-y-2 text-xs">
+          {relatedGuides.map((rg) => (
+            <li>
+              <a href={`/resources/${rg.slug}/`} class="font-bold hover:underline" style="color: var(--forest);">
+                [{rg.lang.toUpperCase()}] {rg.h1}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div class="space-y-2.5">
+        <h2 class="font-display text-lg font-bold" style="color: var(--ink-primary);">
+          Hardware Showdowns & City Atlas
+        </h2>
+        <ul class="space-y-2 text-xs">
+          {relatedCompares.map((rc) => (
+            <li>
+              <a href={`/compare/${rc.slug}/`} class="font-bold hover:underline" style="color: var(--ink-primary);">
+                ⚖ {rc.h1}
+              </a>
+            </li>
+          ))}
+          <li>
+            <a href="/cities/" class="font-bold hover:underline" style="color: var(--forest);">
+              → Browse all 32 Cities in the 2026 Solar Atlas
+            </a>
+          </li>
+        </ul>
+      </div>
+    </section>
+  </article>
+</BaseLayout>

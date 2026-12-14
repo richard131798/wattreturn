@@ -1,0 +1,129 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE } from '../config/site';
+import { DATA_AUDIT_DATE, DATA_YEAR } from '../data/solar-data';
+
+const aboutLd = {
+  '@context': 'https://schema.org',
+  '@type': 'AboutPage',
+  name: `About ${SITE.name}`,
+  url: `${SITE.url}/about/`,
+  mainEntity: {
+    '@type': 'Organization',
+    name: SITE.name,
+    url: SITE.url,
+    logo: `${SITE.url}/brand-icon-512.png`,
+    email: SITE.email,
+    description: SITE.description,
+  },
+};
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE.url}/` },
+    { '@type': 'ListItem', position: 2, name: 'About', item: `${SITE.url}/about/` },
+  ],
+};
+---
+
+<BaseLayout
+  title={`About & Methodology | ${SITE.name}`}
+  description="How WattReturn calculates 2026 balcony solar & battery payback: PVGIS 32-city irradiance, 800W inverter clipping, 88% LFP efficiency, and editorial independence."
+  jsonLd={[aboutLd, breadcrumbLd]}
+  hideNextSteps={true}
+>
+  <article class="mx-auto max-w-3xl px-4 sm:px-6 py-10 sm:py-14 space-y-8">
+    <header class="space-y-3">
+      <span class="inline-block rounded-full px-3 py-1 font-mono text-[11px] font-bold" style="background:#E9F9DF;color:#0E4F3C;">
+        METHODOLOGY &amp; EDITORIAL STANDARDS · AUDITED {DATA_AUDIT_DATE}
+      </span>
+      <h1 class="font-display text-3xl sm:text-4xl font-extrabold tracking-[-0.03em]" style="color:#0E4F3C;">
+        About {SITE.name}
+      </h1>
+      <p class="text-base leading-relaxed" style="color:#48635A;">
+        {SITE.name} is an independent, browser-local solar and battery payback calculator covering 32 cities across
+        Germany, Austria, Switzerland, France, Japan, the United States, the United Kingdom, and Spain. Every calculation
+        runs transparently on your device with zero account walls, zero lead-broker resale, and zero sales calls.
+      </p>
+    </header>
+
+    <section class="rounded-[24px] p-6 border space-y-4" style="background:#F2F7F5;border-color:rgba(14,79,60,0.1);">
+      <h2 class="font-display text-xl font-extrabold" style="color:#0E4F3C;">
+        1. How Our {DATA_YEAR} Solar &amp; Battery Math Works
+      </h2>
+      <div class="space-y-3 text-sm leading-relaxed" style="color:#0D2920;">
+        <p>
+          <strong>EU JRC PVGIS 5.3 Irradiance &amp; Monthly Seasonality:</strong> Each city baseline uses long-term
+          <strong>EU JRC PVGIS 5.3</strong> specific yield (<code class="font-mono text-xs">kWh/kWp/yr</code> at optimal South 30° tilt) paired with
+          regional 12-month distribution curves (Northern EU, Central EU, Alpine, Mediterranean, Japan Pacific, US Sunbelt,
+          US North, and UK Maritime). Orientation modifiers scale gross yield to <strong>86%</strong> for East–West 15°,
+          <strong>71%</strong> for vertical 90° balcony railings, and <strong>91%</strong> for 10° flat roofs.
+        </p>
+        <p>
+          <strong>HTW Berlin Self-Consumption Curve &amp; 800W AC Clipping:</strong> Household direct self-use modeling is
+          calibrated against the <strong>HTW Berlin Stecker-Solar self-consumption curve</strong>, adjusting for daytime
+          baseload and smart-meter zero-export control. When DC panel wattage exceeds the legal AC inverter cap
+          (<code class="font-mono text-xs">DC/AC &gt; 1.15</code>, such as 1,760–2,000Wp panels on an 800W inverter under
+          <strong>Bundesnetzagentur MaStR / Solarpaket I</strong>), midday summer clipping is modeled up to 18% scaled by
+          orientation factor (East–West arrays cut clipping by 65%). When a DC-coupled LFP balcony battery is present,
+          direct DC MPPT charging absorbs 70% of that otherwise clipped peak power.
+        </p>
+        <p>
+          <strong>88% LFP Round-Trip Efficiency &amp; Marginal Battery Check:</strong> Rather than blending fast-payback
+          panels with slow-payback batteries into one flattering average, WattReturn computes a separate bare-panel
+          baseline and applies an <strong>88% LiFePO4 round-trip efficiency</strong> plus <strong>0.85%/yr</strong> LFP +
+          panel aging (vs <strong>0.5%/yr</strong> for bare panels). Batteries only earn a green <em>Worth It</em> verdict
+          when marginal battery payback is ≤6.2 years and 10-year net cash outperforms bare panels.
+        </p>
+        <div class="rounded-2xl bg-white p-4 border space-y-2" style="border-color:rgba(14,79,60,0.12);">
+          <div class="font-mono text-[11px] font-bold uppercase tracking-wider" style="color:#0E4F3C;">
+            Authoritative {DATA_YEAR} Reference Standards
+          </div>
+          <ul class="list-disc pl-4 space-y-1 text-xs leading-relaxed" style="color:#48635A;">
+            <li><strong style="color:#0D2920;">EU JRC PVGIS 5.3:</strong> City-level solar irradiance and monthly yield calibration across European and global latitude profiles.</li>
+            <li><strong style="color:#0D2920;">HTW Berlin Stecker-Solar self-consumption curve:</strong> Empirical daytime direct-consumption and balcony storage utilization modeling.</li>
+            <li><strong style="color:#0D2920;">Bundesnetzagentur MaStR / Solarpaket I:</strong> German 800W AC inverter limit, 2,000Wp DC panel cap, and simplified single-step registry rules.</li>
+            <li><strong style="color:#0D2920;">Enedis CACSI:</strong> French Convention d’Autoconsommation Sans Injection rules alongside 2026 EDF Tarif Bleu (~€0.25/kWh) benchmarks.</li>
+            <li><strong style="color:#0D2920;">Utah HB 340:</strong> First US state legislation permitting UL-listed ≤1,200W plug-in balcony solar without utility interconnection fees.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="rounded-[24px] bg-white p-6 border space-y-3" style="border-color:rgba(14,79,60,0.12);">
+      <h2 class="font-display text-xl font-extrabold" style="color:#0E4F3C;">
+        2. Editorial Independence &amp; FTC Affiliate Disclosure
+      </h2>
+      <p class="text-sm leading-relaxed" style="color:#48635A;">
+        WattReturn is 100% free to use. We do not accept paid placements, sponsored verdicts, or manufacturer overrides
+        on our calculator math. Outbound hardware links to brands such as Anker SOLIX, EcoFlow, Zendure, Jackery, and
+        BLUETTI route through <code class="font-mono text-xs">/api/go</code> and may earn a standard affiliate commission
+        if you purchase through them, at zero extra cost to you.
+      </p>
+      <p class="text-sm leading-relaxed" style="color:#48635A;">
+        Our editorial policy explicitly includes a <strong>"When to Walk Away"</strong> threshold on every comparison and
+        verdict card: when your local electricity rate or daytime usage makes a battery a poor investment, the simulator
+        tells you to skip storage and buy a bare kit instead.
+      </p>
+    </section>
+
+    <section class="rounded-[24px] p-6 border space-y-3" style="background:#F2F7F5;border-color:rgba(14,79,60,0.1);">
+      <h2 class="font-display text-xl font-extrabold" style="color:#0E4F3C;">
+        3. Contact &amp; Legal Policies
+      </h2>
+      <p class="text-sm leading-relaxed" style="color:#48635A;">
+        Spot an outdated municipal rebate, tariff shift, or hardware firmware spec? Email our editorial desk directly at
+        <a href={`mailto:${SITE.email}`} class="font-bold underline" style="color:#0E4F3C;">{SITE.email}</a> or visit our
+        <a href="/contact/" class="font-bold underline" style="color:#0E4F3C;">Contact page</a>.
+      </p>
+      <div class="flex flex-wrap gap-3 pt-2 text-xs font-bold">
+        <a href="/contact/" class="rounded-full bg-white px-4 py-2 border" style="border-color:rgba(14,79,60,0.14);color:#0E4F3C;">Contact</a>
+        <a href="/privacy/" class="rounded-full bg-white px-4 py-2 border" style="border-color:rgba(14,79,60,0.14);color:#0E4F3C;">Privacy Policy</a>
+        <a href="/terms/" class="rounded-full bg-white px-4 py-2 border" style="border-color:rgba(14,79,60,0.14);color:#0E4F3C;">Terms of Use</a>
+        <a href="/refund/" class="rounded-full bg-white px-4 py-2 border" style="border-color:rgba(14,79,60,0.14);color:#0E4F3C;">Disclosure &amp; Refund Policy</a>
+      </div>
+    </section>
+  </article>
+</BaseLayout>

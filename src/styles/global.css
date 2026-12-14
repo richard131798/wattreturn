@@ -1,0 +1,131 @@
+@import "tailwindcss";
+@source "../../node_modules/@mf/core/src/admin";
+@source "../../node_modules/@mf/core/src/legal";
+
+@layer base {
+  :root {
+    /* 12-Nordic-Consumer Verbatim Tokens */
+    --bg-canvas: #FFFFFF;
+    --bg-mist: #F2F7F5;
+    --bg-mint-soft: #E9F9DF;
+    --bg-card: #FFFFFF;
+
+    --forest: #0E4F3C;
+    --forest-deep: #09382A;
+    --forest-mid: #16664E;
+    --lime: #9FE870;
+    --lime-bright: #B2F088;
+    --lime-deep: #7BD448;
+
+    --ink-primary: #0D2920;
+    --ink-secondary: #48635A;
+    --ink-muted: #708A81;
+
+    --border-subtle: rgba(14, 79, 60, 0.11);
+    --border-strong: rgba(14, 79, 60, 0.22);
+
+    /* Unified @mf/core & Tailwind aliases */
+    --bg: #FFFFFF;
+    --surface: #FFFFFF;
+    --surface-alt: #F2F7F5;
+    --ink: #0D2920;
+    --muted: #48635A;
+    --accent: #0E4F3C;
+    --accent-ink: #FFFFFF;
+    --border: rgba(14, 79, 60, 0.12);
+    --radius: 16px;
+    --radius-xl: 24px;
+    --radius-lg: 18px;
+    --radius-md: 14px;
+    --radius-pill: 999px;
+
+    --font-display: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+
+    --shadow-soft: 0 2px 10px rgba(14, 79, 60, 0.04), 0 12px 28px rgba(14, 79, 60, 0.045);
+    --shadow-hero: 0 18px 44px rgba(14, 79, 60, 0.18), 0 4px 12px rgba(14, 79, 60, 0.08);
+    --shadow-pill: 0 2px 6px rgba(14, 79, 60, 0.07);
+
+    /* Legacy aliases */
+    --bg-ivory: var(--bg);
+    --bg-paper: var(--surface);
+    --accent-sage: var(--forest);
+    --accent-gold: var(--lime);
+    --border-warm: var(--border);
+  }
+
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, .font-display, .font-serif-display {
+    font-family: var(--font-display);
+  }
+}
+
+.ui-card, .paper-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-soft);
+}
+
+.ui-card:hover, .paper-card:hover {
+  border-color: var(--border-strong);
+}
+
+.ui-btn-primary {
+  background: var(--lime);
+  color: var(--forest-deep);
+  border-radius: var(--radius-pill);
+  font-weight: 800;
+  transition: transform 0.18s var(--ease-spring), background-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.ui-btn-primary:hover {
+  background: var(--lime-bright);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(159, 232, 112, 0.45);
+}
+
+.ui-btn-forest {
+  background: var(--forest);
+  color: #FFFFFF;
+  border-radius: var(--radius-pill);
+  font-weight: 700;
+  transition: transform 0.18s var(--ease-spring), background-color 0.18s ease;
+}
+
+.ui-btn-forest:hover {
+  background: var(--forest-mid);
+  transform: translateY(-1px);
+}
+
+.spring-press {
+  transition: transform 220ms var(--ease-spring), filter 180ms ease, background-color 180ms ease;
+}
+
+.spring-press:active {
+  transform: scale(0.97);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  header, footer, nav, .no-print, button, select, input[type="search"] {
+    display: none !important;
+  }
+  html, body {
+    background: #FFFFFF !important;
+    color: #0D2920 !important;
+  }
+}

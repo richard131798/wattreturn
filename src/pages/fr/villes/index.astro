@@ -1,0 +1,472 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { SITE } from '../../../config/site';
+import {
+  DATA_AUDIT_DATE,
+  DATA_YEAR,
+  FR_CITIES,
+  HARDWARE_BY_SLUG,
+  computeSolarPayback,
+  formatMoney,
+  formatTariff,
+  getRegionalAffiliateSlug,
+  type HardwareKitSpec,
+} from '../../../data/solar-data';
+
+const cityRows = FR_CITIES.map((city) => {
+  const bare = computeSolarPayback({
+    citySlug: city.slug,
+    systemKey: 'balcony800',
+    orientation: 'south',
+  });
+  const bat = computeSolarPayback({
+    citySlug: city.slug,
+    systemKey: 'balcony2000_bat32',
+    orientation: 'south',
+  });
+  const verdictLabel =
+    bat.batteryComparison.verdict === 'worth-it'
+      ? 'Batterie rentable (4 pan.)'
+      : bat.batteryComparison.verdict === 'borderline'
+        ? 'Batterie limite'
+        : 'Sans batterie conseillé';
+  const badgeBg = bat.batteryComparison.verdict === 'worth-it' ? '#E9F9DF' : '#FEF3C7';
+  const badgeInk = bat.batteryComparison.verdict === 'worth-it' ? '#09382A' : '#92400E';
+  const recSystem = bat.batteryComparison.verdict === 'worth-it' ? 'balcony2000_bat32' : 'balcony800';
+
+  return {
+    city,
+    bare,
+    bat,
+    verdictLabel,
+    badgeBg,
+    badgeInk,
+    simUrl: `/fr/?city=${city.slug}&system=${recSystem}#calculator`,
+  };
+});
+
+const avgYield = Math.round(FR_CITIES.reduce((s, c) => s + c.yieldPerKwp, 0) / FR_CITIES.length);
+const sunniest = [...cityRows].sort((a, b) => b.city.yieldPerKwp - a.city.yieldPerKwp)[0];
+const fastestBare = [...cityRows].sort((a, b) => a.bare.paybackYears - b.bare.paybackYears)[0];
+const slowestBare = [...cityRows].sort((a, b) => b.bare.paybackYears - a.bare.paybackYears)[0];
+
+// Regional FR Hardware Quick Picks
+const frHardwareConfigs: { slug: HardwareKitSpec['slug']; tag: string; note: string }[] = [
+  {
+    slug: 'anker-solix',
+    tag: 'Tout-en-un IP65',
+    note: '4 entrées MPPT indépendantes, onduleur 800W intégré et pilotage Shelly Pro 3EM pour 4 panneaux.',
+  },
+  {
+    slug: 'ecoflow',
+    tag: 'Idéal Locataire',
+    note: 'Prises EcoFlow Smart Plug pour piloter le zéro injection sans ouvrir le tableau électrique.',
+  },
+  {
+    slug: 'zendure',
+    tag: 'Meilleur €/kWh',
+    note: 'Coût par kWh stocké minimal et recharge AC bidirectionnelle compatible Heures Creuses / Tempo EDF.',
+  },
+];
+const frHardware = frHardwareConfigs.map((cfg) => ({
+  ...cfg,
+  spec: HARDWARE_BY_SLUG[cfg.slug],
+  affSlug: getRegionalAffiliateSlug(cfg.slug, 'fr'),
+}));
+
+// Strictly <= 60 chars title & <= 158 chars description
+const pageTitle = 'Atlas Solaire France 2026 : 6 Villes & Rentabilité EDF';
+const pageDesc =
+  'Comparez le rendement PVGIS et la rentabilité d’un kit solaire plug & play 880Wc ou 2 000Wc + batterie à Paris, Lyon, Marseille, Toulouse, Bordeaux et Lille.';
+
+const hubHreflangs = [
+  { lang: 'en', href: `${SITE.url}/cities/` },
+  { lang: 'de', href: `${SITE.url}/de/staedte/` },
+  { lang: 'fr', href: `${SITE.url}/fr/villes/` },
+  { lang: 'ja', href: `${SITE.url}/ja/cities/` },
+  { lang: 'x-default', href: `${SITE.url}/cities/` },
+];
+
+const faqs = [
+  {
+    q: 'Pourquoi la rentabilité d’un kit solaire varie-t-elle autant entre Lille et Marseille ?',
+    a: `Au même Tarif Bleu EDF (~0,25 €/kWh), l’ensoleillement passe de 1 010 kWh/kWc à Lille à 1 560 kWh/kWc à Marseille (+54 %). Un kit 880Wc sans batterie s’amortit ainsi en ${fastestBare.bare.paybackYears.toFixed(1)} ans à ${fastestBare.city.localName} contre ${slowestBare.bare.paybackYears.toFixed(1)} ans à ${slowestBare.city.localName}.`,
+  },
+  {
+    q: 'La batterie solaire est-elle rentable en France au Tarif Bleu EDF (0,25 €/kWh) ?',
+    a: 'Au nord de la Loire (Paris, Lille), le prix du kWh français rend l’amortissement marginal d’une batterie long (>7 ans) : un kit nu 880Wc reste le meilleur ratio rendement/risque. Dans le Sud ensoleillé (Marseille, Toulouse), 4 panneaux (2 000Wc) couplés à un compteur intelligent rendent le stockage nettement plus attractif.',
+  },
+  {
+    q: 'Quelles démarches faut-il faire pour brancher un kit solaire plug & play en France ?',
+    a: 'Il suffit de remplir gratuitement en ligne une Convention d’Autoconsommation Sans Injection (CACSI) sur le portail Enedis et de respecter la norme NF C 15-100 (prise dédiée ≤800–900W). En appartement, vérifiez aussi le règlement de copropriété pour la pose sur garde-corps.',
+  },
+];
+
+const collectionLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: 'Atlas Solaire France 2026 : 6 Villes & Rentabilité EDF',
+  description: pageDesc,
+  inLanguage: 'fr',
+  url: `${SITE.url}/fr/villes/`,
+  dateModified: DATA_AUDIT_DATE,
+  publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+  mainEntity: {
+    '@type': 'ItemList',
+    numberOfItems: FR_CITIES.length,
+    itemListElement: FR_CITIES.map((c, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      name: `Kit Solaire ${c.localName} (${c.yieldPerKwp} kWh/kWc)`,
+      url: `${SITE.url}/fr/villes/${c.slug}/`,
+    })),
+  },
+};
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Simulateur FR', item: `${SITE.url}/fr/` },
+    { '@type': 'ListItem', position: 2, name: 'Atlas 6 Villes France', item: `${SITE.url}/fr/villes/` },
+  ],
+};
+
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqs.map((f) => ({
+    '@type': 'Question',
+    name: f.q,
+    acceptedAnswer: { '@type': 'Answer', text: f.a },
+  })),
+};
+
+const nextSteps = [
+  {
+    href: '/fr/',
+    label: 'Simulateur FR',
+    title: 'Personnaliser votre tarif EDF / Tempo',
+    desc: 'Ajustez orientation, ombrage balcon et taux d’autoconsommation en direct.',
+  },
+  {
+    href: '/fr/comparatif/anker-solix-vs-ecoflow/',
+    label: 'Duel France',
+    title: 'Anker SOLIX vs EcoFlow 2026',
+    desc: '4 MPPT IP65 contre prises connectées EcoFlow au Tarif Bleu EDF.',
+  },
+  {
+    href: '/fr/comparatif/anker-solix-vs-zendure/',
+    label: 'Duel Batterie',
+    title: 'Anker SOLIX vs Zendure SolarFlow',
+    desc: 'Coût au kWh stocké, recharge Heures Creuses Tempo et amortissement 10 ans.',
+  },
+];
+---
+
+<BaseLayout
+  lang="fr"
+  title={pageTitle}
+  description={pageDesc}
+  hreflangLinks={hubHreflangs}
+  jsonLd={[collectionLd, breadcrumbLd, faqLd]}
+  pageType="cities-atlas-fr"
+  nextSteps={nextSteps}
+>
+  <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-11 space-y-10">
+    <!-- Breadcrumb -->
+    <nav aria-label="Fil d'Ariane" class="flex flex-wrap items-center gap-2 text-xs font-medium" style="color: var(--ink-muted);">
+      <a href="/fr/" class="hover:underline">Simulateur Solaire FR</a>
+      <span>/</span>
+      <span class="font-semibold" style="color: var(--ink-primary);">Atlas France (6 Villes)</span>
+    </nav>
+
+    <!-- Compact Nordic #0E4F3C Hero -->
+    <section
+      data-track-sec="fr_cities_hero"
+      class="rounded-[24px] p-6 sm:p-9 text-white shadow-[var(--shadow-hero)]"
+      style="background: linear-gradient(135deg, #0E4F3C 0%, #09382A 100%);"
+    >
+      <div class="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider">
+        <span class="rounded-full px-3 py-1" style="background: #9FE870; color: #09382A;">
+          Atlas Solaire France {DATA_YEAR}
+        </span>
+        <span class="rounded-full px-3 py-1 font-mono" style="background: rgba(255,255,255,0.12); color: #E9F9DF;">
+          6 Métropoles · EDF 0,25 €/kWh · Enedis CACSI
+        </span>
+      </div>
+
+      <h1 class="mt-4 font-display text-3xl sm:text-4xl lg:text-[2.6rem] font-extrabold tracking-tight leading-[1.08]">
+        Atlas Solaire France 2026 : Rentabilité Plug &amp; Play dans 6 Villes
+      </h1>
+      <p class="mt-3 max-w-3xl text-sm sm:text-base leading-relaxed" style="color: #D7EBE3;">
+        Comparez la production PVGIS réelle, l’économie annuelle au Tarif Bleu EDF (0,25 €/kWh) et le temps de retour
+        entre un kit nu 880Wc sans batterie et un pack 2 000Wc + 3,2 kWh à Paris, Lyon, Marseille, Toulouse, Bordeaux et Lille.
+      </p>
+
+      <div class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
+        <div class="rounded-2xl p-3.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">Moyenne 6 Villes</div>
+          <div class="mt-1 font-mono text-xl font-bold tabular-nums" style="color: #9FE870;">{avgYield.toLocaleString('fr-FR')} kWh/kWc</div>
+          <div class="text-xs" style="color: #D7EBE3;">Orientation Sud 30°</div>
+        </div>
+        <div class="rounded-2xl p-3.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">Plus Ensoleillée</div>
+          <div class="mt-1 font-mono text-xl font-bold tabular-nums" style="color: #9FE870;">{sunniest.city.localName}</div>
+          <div class="text-xs" style="color: #D7EBE3;">{sunniest.city.yieldPerKwp.toLocaleString('fr-FR')} kWh/kWc</div>
+        </div>
+        <div class="rounded-2xl p-3.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">Amortissement 880Wc</div>
+          <div class="mt-1 font-mono text-xl font-bold tabular-nums" style="color: #9FE870;">{fastestBare.bare.paybackYears.toFixed(1)} – {slowestBare.bare.paybackYears.toFixed(1)} ans</div>
+          <div class="text-xs" style="color: #D7EBE3;">De Marseille à Lille</div>
+        </div>
+        <div class="rounded-2xl p-3.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">Tarif de Référence</div>
+          <div class="mt-1 font-mono text-xl font-bold tabular-nums" style="color: #9FE870;">0,25 €/kWh</div>
+          <div class="text-xs" style="color: #D7EBE3;">Audit {DATA_AUDIT_DATE}</div>
+        </div>
+      </div>
+
+      <div class="mt-6 flex flex-wrap items-center gap-3">
+        <a href="/fr/#calculator" class="ui-btn-primary px-5 py-2.5 text-xs">
+          Lancer le simulateur France →
+        </a>
+        <a href="/fr/comparatif/anker-solix-vs-ecoflow/" class="rounded-full px-4 py-2.5 text-xs font-bold transition hover:bg-white/20" style="background: rgba(255,255,255,0.14); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.22);">
+          Anker SOLIX vs EcoFlow FR →
+        </a>
+        <a href="/fr/comparatif/anker-solix-vs-zendure/" class="rounded-full px-4 py-2.5 text-xs font-bold transition hover:bg-white/20" style="background: rgba(255,255,255,0.14); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.22);">
+          Anker SOLIX vs Zendure FR →
+        </a>
+      </div>
+    </section>
+
+    <!-- 6-City French Benchmark Table -->
+    <section data-track-sec="fr_cities_table" class="space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+            Tableau comparatif des 6 villes françaises ({DATA_YEAR})
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            Calculé au Tarif Bleu EDF (0,25 €/kWh), inclinaison Sud 30°, 58 % d’autoconsommation de jour et surplus cédé à 0 € sous CACSI.
+          </p>
+        </div>
+        <a href="/cities/" hreflang="en" class="text-xs font-semibold underline underline-offset-4" style="color: var(--ink-muted);">
+          Global 32-City Atlas (EN) →
+        </a>
+      </div>
+
+      <div class="overflow-x-auto rounded-[18px] border shadow-[var(--shadow-soft)]" style="border-color: var(--border-subtle); background: #FFFFFF;">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: var(--bg-mist); color: var(--ink-secondary); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3 font-bold">Ville</th>
+              <th class="px-4 py-3 font-bold">Rendement PVGIS</th>
+              <th class="px-4 py-3 font-bold">880Wc Sans Batterie</th>
+              <th class="px-4 py-3 font-bold">2 000Wc + 3,2 kWh</th>
+              <th class="px-4 py-3 font-bold">Gain Net 10 Ans (880Wc)</th>
+              <th class="px-4 py-3 font-bold">Verdict Batterie</th>
+              <th class="px-4 py-3 font-bold text-right">Simulateur</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {cityRows.map(({ city, bare, bat, verdictLabel, badgeBg, badgeInk, simUrl }) => (
+              <tr class="hover:bg-[#F9FCFB] transition-colors">
+                <td class="px-4 py-3 font-bold whitespace-nowrap" style="color: var(--ink-primary);">
+                  <a href={`/fr/villes/${city.slug}/`} class="hover:underline" style="color: var(--forest);">
+                    {city.localName} →
+                  </a>
+                </td>
+                <td class="px-4 py-3 font-mono tabular-nums font-semibold" style="color: var(--forest);">
+                  {city.yieldPerKwp.toLocaleString('fr-FR')} kWh/kWc
+                </td>
+                <td class="px-4 py-3 font-mono tabular-nums" style="color: var(--ink-primary);">
+                  <strong>{bare.paybackYears.toFixed(1)} ans</strong>
+                  <span class="text-[11px]" style="color: var(--ink-muted);"> ({formatMoney(Math.round(bare.year1SavingsLocal), 'EUR')}/an)</span>
+                </td>
+                <td class="px-4 py-3 font-mono tabular-nums" style="color: var(--forest);">
+                  <strong>{bat.paybackYears.toFixed(1)} ans</strong>
+                  <span class="text-[11px]" style="color: var(--ink-muted);"> ({formatMoney(Math.round(bat.year1SavingsLocal), 'EUR')}/an)</span>
+                </td>
+                <td class="px-4 py-3 font-mono tabular-nums font-bold" style="color: var(--forest);">
+                  +{formatMoney(bare.tenYearNetLocal, 'EUR')}
+                </td>
+                <td class="px-4 py-3 whitespace-nowrap">
+                  <span class="rounded-full px-2.5 py-1 text-[11px] font-bold" style={`background: ${badgeBg}; color: ${badgeInk};`}>
+                    {verdictLabel}
+                  </span>
+                </td>
+                <td class="px-4 py-3 text-right whitespace-nowrap">
+                  <a href={simUrl} class="text-xs font-bold hover:underline" style="color: var(--forest);">
+                    Simuler →
+                  </a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 6-City Cards -->
+    <section data-track-sec="fr_cities_cards" class="space-y-4">
+      <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+        Fiches détaillées par métropole
+      </h2>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {cityRows.map(({ city, bare, bat, verdictLabel, badgeBg, badgeInk, simUrl }) => (
+          <article
+            class="rounded-[18px] p-5 flex flex-col justify-between gap-4 transition hover:-translate-y-0.5"
+            style="background: var(--bg-mist); border: 1px solid var(--border-subtle);"
+          >
+            <div class="space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h3 class="font-display text-lg font-bold leading-tight" style="color: var(--ink-primary);">
+                    <a href={`/fr/villes/${city.slug}/`} class="hover:underline">
+                      {city.localName}
+                    </a>
+                  </h3>
+                  <p class="text-xs mt-0.5" style="color: var(--ink-muted);">France · {formatTariff(city.defaultTariff, 'EUR')}</p>
+                </div>
+                <span class="rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap" style={`background: ${badgeBg}; color: ${badgeInk};`}>
+                  {verdictLabel}
+                </span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 rounded-xl p-3 bg-white border" style="border-color: var(--border-subtle);">
+                <div>
+                  <div class="text-[10px] uppercase font-semibold" style="color: var(--ink-muted);">Ensoleillement</div>
+                  <div class="font-mono text-sm font-bold" style="color: var(--forest);">{city.yieldPerKwp.toLocaleString('fr-FR')} kWh/kWc</div>
+                </div>
+                <div>
+                  <div class="text-[10px] uppercase font-semibold" style="color: var(--ink-muted);">880Wc Nu</div>
+                  <div class="font-mono text-sm font-bold" style="color: var(--forest);">{bare.paybackYears.toFixed(1)} ans</div>
+                </div>
+                <div>
+                  <div class="text-[10px] uppercase font-semibold" style="color: var(--ink-muted);">2 000Wc + 3,2 kWh</div>
+                  <div class="font-mono text-sm font-bold" style="color: var(--ink-primary);">{bat.paybackYears.toFixed(1)} ans</div>
+                </div>
+                <div>
+                  <div class="text-[10px] uppercase font-semibold" style="color: var(--ink-muted);">Économie An 1</div>
+                  <div class="font-mono text-sm font-bold" style="color: var(--ink-primary);">{formatMoney(Math.round(bare.year1SavingsLocal), 'EUR')}/an</div>
+                </div>
+              </div>
+
+              <p class="text-xs leading-relaxed" style="color: var(--ink-secondary);">
+                {city.frInsight || city.uniqueInsight}
+              </p>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-2 border-t" style="border-color: var(--border-subtle);">
+              <a href={`/fr/villes/${city.slug}/`} class="text-xs font-bold hover:underline" style="color: var(--forest);">
+                Étude 6 niveaux →
+              </a>
+              <a href={simUrl} class="rounded-full px-3 py-1.5 text-[11px] font-extrabold" style="background: #9FE870; color: #09382A;">
+                Simuler
+              </a>
+            </div>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <!-- Regional FR Hardware Links -->
+    <section
+      data-track-sec="fr_cities_hardware"
+      class="rounded-[20px] p-6 sm:p-8 space-y-5"
+      style="background: var(--bg-mist); border: 1px solid var(--border-subtle);"
+    >
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="font-display text-xl sm:text-2xl font-bold" style="color: var(--ink-primary);">
+            Meilleurs kits solaires &amp; batteries France ({DATA_YEAR})
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            Compatibles prise domestique 230V (déclaration Enedis CACSI) et compteurs Linky.
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-3 text-xs font-bold">
+          <a href="/fr/comparatif/anker-solix-vs-ecoflow/" class="underline underline-offset-4" style="color: var(--forest);">Anker vs EcoFlow →</a>
+          <a href="/fr/comparatif/anker-solix-vs-zendure/" class="underline underline-offset-4" style="color: var(--forest);">Anker vs Zendure →</a>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {frHardware.map((item) => (
+          <div class="rounded-2xl bg-white p-5 border flex flex-col justify-between gap-4" style="border-color: var(--border-subtle);">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="rounded-full px-2.5 py-0.5 text-[10px] font-extrabold" style="background: #E9F9DF; color: #09382A;">
+                  {item.tag}
+                </span>
+                <span class="font-mono text-xs font-bold" style="color: var(--forest);">{item.spec.priceEur}</span>
+              </div>
+              <h3 class="font-display text-lg font-bold" style="color: var(--ink-primary);">{item.spec.brand}</h3>
+              <p class="text-xs font-mono" style="color: var(--ink-muted);">{item.spec.flagshipModel} · {item.spec.mpptCount} MPPT</p>
+              <p class="text-xs leading-relaxed" style="color: var(--ink-secondary);">{item.note}</p>
+            </div>
+            <a
+              href={`/api/go?p=${item.affSlug}&pos=fr_cities_hub`}
+              target="_blank"
+              rel="sponsored nofollow noopener"
+              class="ui-btn-forest w-full text-center py-2.5 px-3 text-xs"
+            >
+              Voir le prix France {item.spec.brand} →
+            </a>
+          </div>
+        ))}
+      </div>
+
+      <p class="text-[11px]" style="color: var(--ink-muted);">
+        <strong>Transparence éditoriale :</strong> Les liens via <code class="font-mono">/api/go</code> sont des liens partenaires vers les boutiques officielles France, sans aucun surcoût pour vous.
+      </p>
+    </section>
+
+    <!-- Méthodologie France (<ul> for structured transparency) -->
+    <section
+      data-track-sec="fr_cities_methodology"
+      class="rounded-[20px] p-6 sm:p-8 space-y-4"
+      style="background: var(--bg-mist); border: 1px solid var(--border-subtle);"
+    >
+      <h2 class="font-display text-xl sm:text-2xl font-bold" style="color: var(--ink-primary);">
+        Méthodologie de calcul pour les 6 villes françaises ({DATA_YEAR})
+      </h2>
+      <ul class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm leading-relaxed" style="color: var(--ink-secondary);">
+        <li class="rounded-xl bg-white p-4 border" style="border-color: var(--border-subtle);">
+          <strong class="block mb-1" style="color: var(--ink-primary);">1. Courbes solaires PVGIS mois par mois</strong>
+          Chaque métropole suit un profil saisonnier 12 mois (climat océanique à Lille et Bordeaux, méditerranéen à Marseille et Toulouse).
+        </li>
+        <li class="rounded-xl bg-white p-4 border" style="border-color: var(--border-subtle);">
+          <strong class="block mb-1" style="color: var(--ink-primary);">2. Bridage 800W AC &amp; convention CACSI Enedis</strong>
+          Le surplus injecté gratuitement sur le réseau sous convention CACSI est valorisé à 0,00 €/kWh, sans surestimer vos gains réels.
+        </li>
+        <li class="rounded-xl bg-white p-4 border" style="border-color: var(--border-subtle);">
+          <strong class="block mb-1" style="color: var(--ink-primary);">3. Audit marginal strict de la batterie LFP</strong>
+          Nous isolons le surcoût batterie face aux kWh récupérés le soir (rendement 88 % aller-retour) au Tarif Bleu EDF 0,25 €/kWh.
+        </li>
+        <li class="rounded-xl bg-white p-4 border" style="border-color: var(--border-subtle);">
+          <strong class="block mb-1" style="color: var(--ink-primary);">4. Paramètres réalistes sur 10 ans</strong>
+          Base de 58 % d’autoconsommation diurne, +2,5 %/an d’inflation tarifaire et dégradation annuelle des panneaux (0,5 %/an) et cellules LFP.
+        </li>
+      </ul>
+    </section>
+
+    <!-- 3 French FAQs -->
+    <section data-track-sec="fr_cities_faq" class="space-y-3">
+      <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+        Questions fréquentes sur le solaire plug &amp; play en France
+      </h2>
+      {faqs.map((f) => (
+        <details class="rounded-2xl bg-white p-5 border" style="border-color: var(--border-subtle);" open>
+          <summary class="cursor-pointer font-display text-base font-bold list-none flex items-center justify-between gap-2" style="color: var(--ink-primary);">
+            <span>{f.q}</span>
+            <span class="font-mono text-xs" style="color: var(--forest);">+</span>
+          </summary>
+          <p class="mt-2 text-sm leading-relaxed" style="color: var(--ink-secondary);">{f.a}</p>
+        </details>
+      ))}
+    </section>
+  </div>
+</BaseLayout>

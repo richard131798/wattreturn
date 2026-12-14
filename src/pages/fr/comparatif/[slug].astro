@@ -1,0 +1,615 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { SITE } from '../../../config/site';
+import {
+  DATA_AUDIT_DATE,
+  DATA_YEAR,
+  HARDWARE_BY_SLUG,
+  LOCALIZED_COMPARES,
+  computeSolarPayback,
+  formatMoney,
+  formatTariff,
+  getRegionalAffiliateSlug,
+  type HardwareKitSpec,
+  type LocalizedCompareSpec,
+} from '../../../data/solar-data';
+
+export function getStaticPaths() {
+  return LOCALIZED_COMPARES.filter((c) => c.locale === 'fr').map((cmp) => ({
+    params: { slug: cmp.slug },
+    props: { cmp },
+  }));
+}
+
+interface Props {
+  cmp: LocalizedCompareSpec;
+}
+
+const { cmp } = Astro.props;
+const left = HARDWARE_BY_SLUG[cmp.leftSlug];
+const right = HARDWARE_BY_SLUG[cmp.rightSlug];
+const winner = HARDWARE_BY_SLUG[cmp.winnerSlug];
+const runnerUp = cmp.winnerSlug === cmp.leftSlug ? right : left;
+
+// Guarantee rendered <title> <= 60 chars even with BaseLayout suffix rule
+const pageTitle = cmp.title.length <= 60 ? cmp.title : cmp.title.slice(0, 60);
+const pageDesc = cmp.metaDesc.length <= 158 ? cmp.metaDesc : cmp.metaDesc.slice(0, 155) + '…';
+
+// 3-way bidirectional hreflang (FR / EN / DE / x-default)
+const hreflangLinks = [
+  { lang: 'fr', href: `${SITE.url}/fr/comparatif/${cmp.slug}/` },
+  { lang: 'en', href: `${SITE.url}/compare/${cmp.enSlug}/` },
+  { lang: 'de', href: `${SITE.url}/de/vergleich/${cmp.slug}/` },
+  { lang: 'x-default', href: `${SITE.url}/compare/${cmp.enSlug}/` },
+];
+
+// Live Paris vs Lyon vs Marseille 10-Year Payback Benchmarks at EDF Tarif Bleu (0,25 €/kWh)
+const parisBare = computeSolarPayback({ citySlug: 'paris', systemKey: 'balcony800', orientation: 'south' });
+const parisBat = computeSolarPayback({ citySlug: 'paris', systemKey: 'balcony2000_bat32', orientation: 'south' });
+const lyonBare = computeSolarPayback({ citySlug: 'lyon', systemKey: 'balcony800', orientation: 'south' });
+const lyonBat = computeSolarPayback({ citySlug: 'lyon', systemKey: 'balcony2000_bat32', orientation: 'south' });
+const marseilleBare = computeSolarPayback({ citySlug: 'marseille', systemKey: 'balcony800', orientation: 'south' });
+const marseilleBat = computeSolarPayback({ citySlug: 'marseille', systemKey: 'balcony2000_bat32', orientation: 'south' });
+
+const benchmarkRows = [
+  { cityName: 'Paris', citySlug: 'paris', bare: parisBare, bat: parisBat },
+  { cityName: 'Lyon', citySlug: 'lyon', bare: lyonBare, bat: lyonBat },
+  { cityName: 'Marseille', citySlug: 'marseille', bare: marseilleBare, bat: marseilleBat },
+];
+
+// 10-row Native French Spec Comparison Table
+const specRows = [
+  { label: 'Gamme phare (2026)', l: left.flagshipModel, r: right.flagshipModel },
+  { label: 'Prix indicatif France (TTC)', l: left.priceEur, r: right.priceEur },
+  { label: 'Entrée solaire max. (DC)', l: `${left.maxSolarInputW.toLocaleString('fr-FR')} W`, r: `${right.maxSolarInputW.toLocaleString('fr-FR')} W` },
+  { label: 'Trackers MPPT indépendants', l: `${left.mpptCount} MPPT`, r: `${right.mpptCount} MPPT` },
+  { label: 'Capacité base / extensible', l: `${left.baseBatteryKwh} kWh (max. ${left.maxBatteryKwh} kWh)`, r: `${right.baseBatteryKwh} kWh (max. ${right.maxBatteryKwh} kWh)` },
+  { label: 'Injection AC (prise domestique)', l: `${left.acOutputW} W (CACSI Enedis)`, r: `${right.acOutputW} W (CACSI Enedis)` },
+  { label: 'Étanchéité extérieure (IP)', l: left.ipRating, r: right.ipRating },
+  { label: 'Chauffage LFP hiver (<0 °C)', l: left.coldWeatherHeating ? 'Oui (auto-chauffant)' : 'Non (usage intérieur)', r: right.coldWeatherHeating ? 'Oui (auto-chauffant)' : 'Non (usage intérieur)' },
+  { label: 'Pilotage zéro injection', l: left.smartMeterSupport, r: right.smartMeterSupport },
+  { label: 'Garantie constructeur', l: `${left.warrantyYears} ans`, r: `${right.warrantyYears} ans` },
+];
+
+// Native French Pros / Cons / "À éviter si..." cards per brand
+const FR_BRAND_COPY: Record<
+  HardwareKitSpec['slug'],
+  { badge: string; summary: string; pros: string[]; cons: string[]; skip: string }
+> = {
+  'anker-solix': {
+    badge: 'Meilleur Tout-en-Un IP65',
+    summary: 'Réunit micro-onduleur 800W, 4 trackers MPPT indépendants et batterie LFP extensible (1,6 à 9,6 kWh) dans un seul bloc étanche IP65 simple à installer en extérieur.',
+    pros: [
+      '4 entrées MPPT indépendantes idéales pour 4 panneaux en orientation mixte Est/Ouest ou partiellement ombragés',
+      'Onduleur 800W intégré plus prise de secours hors-réseau 1 000W dans le même boîtier',
+      'Compatibilité directe Shelly Pro 3EM et compteur intelligent Anker pour bloquer le surplus gratuit vers Enedis',
+    ],
+    cons: [
+      'Coût d’achat par kWh stocké supérieur à Zendure, allongeant légèrement le retour au Tarif Bleu EDF (0,25 €/kWh)',
+      'Batteries d’extension propriétaires liées à l’écosystème Anker SOLIX',
+    ],
+    skip: 'À éviter si vous êtes en télétravail avec un talon de consommation supérieur à 250W et seulement 2 panneaux : un kit nu 880Wc s’amortit 3 ans plus vite.',
+  },
+  zendure: {
+    badge: 'Meilleur Prix / kWh & Tempo',
+    summary: 'Tarif au kWh stocké le plus agressif du marché grand public, avec chargeur AC bidirectionnel idéal pour recharger en Heures Creuses ou Jours Bleus EDF Tempo.',
+    pros: [
+      'Prix public inférieur de 200 à 350 €, raccourcissant l’amortissement marginal batterie de 8 à 12 mois',
+      'Charge AC bidirectionnelle très utile en hiver pour lisser les pics des Jours Rouges EDF Tempo',
+      'Prise en charge complète de Shelly Pro 3EM et du pilotage local MQTT sans abonnement payant',
+    ],
+    cons: [
+      'Certaines mises à jour firmware demandent de revérifier les règles d’injection dans l’application',
+      'Prise en main initiale un peu plus technique qu’un bloc clé en main Anker SOLIX',
+    ],
+    skip: 'À éviter si vous ne souhaitez configurer ni compteur intelligent ni scénarios Heures Creuses / Tempo.',
+  },
+  ecoflow: {
+    badge: 'Idéal Appartement & Locataire',
+    summary: 'Référence du pilotage par prises connectées Smart Plug pour les locataires sans accès au tableau électrique, avec 4 MPPT et extension jusqu’à 11,5 kWh.',
+    pros: [
+      'Les prises EcoFlow Smart Plug ajustent la puissance sur frigo, bureau ou clim sans électricien au tableau',
+      'Compatibilité avec les stations portables DELTA pour réutiliser la batterie en camping ou secours coupure',
+      'Application très lisible avec suivi temps réel par appareil et gestion tarifaire dynamique',
+    ],
+    cons: [
+      'Les anciens micro-onduleurs PowerStream chauffent en plein soleil d’été sans ombrage',
+      'Les automatisations par prises connectées dépendent davantage de la connexion cloud',
+    ],
+    skip: 'À éviter si vous exigez un pilotage 100 % local sur réseau domestique sans dépendance cloud.',
+  },
+  jackery: {
+    badge: 'Portable & Silencieux',
+    summary: 'Station nomade hors-réseau très silencieuse (<30 dB) conçue pour le camping et le secours, non prévue pour l’injection réseau 800W en France.',
+    pros: ['Fonctionnement intérieur ultra-silencieux (<30 dB)', 'Format léger facile à déplacer'],
+    cons: ['Pas d’injection réseau 800W sur prise domestique sous convention CACSI'],
+    skip: 'Pour réduire votre facture EDF par injection réseau, choisissez plutôt Anker SOLIX, Zendure ou EcoFlow.',
+  },
+  bluetti: {
+    badge: 'Secours 2 400W',
+    summary: 'Forte puissance AC continue de 2 400W pour alimenter des appareils lourds hors-réseau ou en cas de coupure secteur.',
+    pros: ['Sortie 2 400W continue pour cuisine et électroménager', 'Entrée solaire rapide jusqu’à 1 200W'],
+    cons: ['Châssis lourd (~28 kg)', 'Écosystème compteur intelligent européen moins abouti'],
+    skip: 'À éviter si vous cherchez une batterie de balcon compacte sous 15 kg.',
+  },
+};
+
+const otherFrCompares = LOCALIZED_COMPARES.filter((c) => c.locale === 'fr' && c.slug !== cmp.slug);
+
+const faqs = [
+  ...cmp.faqs,
+  {
+    q: `Quelle économie nette sur 10 ans entre Paris, Lyon et Marseille pour ${left.brand} et ${right.brand} ?`,
+    a: `Au Tarif Bleu EDF (0,25 €/kWh) avec 4 panneaux (2 000Wc) et 3,2 kWh de stockage LFP, le gain net sur 10 ans atteint ${formatMoney(parisBat.tenYearNetLocal, 'EUR')} à Paris (retour ${parisBat.paybackYears.toFixed(1)} ans), ${formatMoney(lyonBat.tenYearNetLocal, 'EUR')} à Lyon (${lyonBat.paybackYears.toFixed(1)} ans) et ${formatMoney(marseilleBat.tenYearNetLocal, 'EUR')} à Marseille (${marseilleBat.paybackYears.toFixed(1)} ans).`,
+  },
+];
+
+const articleLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Article',
+  headline: cmp.h1,
+  description: pageDesc,
+  inLanguage: 'fr',
+  datePublished: DATA_AUDIT_DATE,
+  dateModified: DATA_AUDIT_DATE,
+  author: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+  publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+  mainEntityOfPage: `${SITE.url}/fr/comparatif/${cmp.slug}/`,
+};
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Simulateur FR', item: `${SITE.url}/fr/` },
+    { '@type': 'ListItem', position: 2, name: 'Comparatifs', item: `${SITE.url}/compare/` },
+    { '@type': 'ListItem', position: 3, name: `${left.brand} vs ${right.brand}`, item: `${SITE.url}/fr/comparatif/${cmp.slug}/` },
+  ],
+};
+
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqs.map((f) => ({
+    '@type': 'Question',
+    name: f.q,
+    acceptedAnswer: { '@type': 'Answer', text: f.a },
+  })),
+};
+
+const nextSteps = [
+  {
+    href: cmp.presetUrl,
+    label: 'Simulation FR',
+    title: 'Calculer avec votre tarif EDF',
+    desc: 'Pré-rempli avec 2 000Wc + 3,2 kWh et les courbes PVGIS françaises.',
+  },
+  {
+    href: '/fr/villes/',
+    label: 'Atlas 6 Villes FR',
+    title: 'Rentabilité Paris, Lyon, Marseille',
+    desc: 'Comparez les 6 métropoles françaises au Tarif Bleu EDF 2026.',
+  },
+  {
+    href: '/resources/kit-solaire-plug-and-play-rentabilite-france-2026/',
+    label: 'Guide France',
+    title: 'CACSI Enedis & Seuil Batterie 2026',
+    desc: 'Quand un kit nu 880Wc bat une batterie LFP au nord de la Loire.',
+  },
+];
+---
+
+<BaseLayout
+  lang="fr"
+  title={pageTitle}
+  description={pageDesc}
+  hreflangLinks={hreflangLinks}
+  jsonLd={[articleLd, breadcrumbLd, faqLd]}
+  pageType="compare-fr"
+  nextSteps={nextSteps}
+>
+  <div class="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10 space-y-10">
+    <!-- Breadcrumb -->
+    <nav aria-label="Fil d'Ariane" class="flex flex-wrap items-center gap-2 text-xs font-medium" style="color: var(--ink-muted);">
+      <a href="/fr/" class="hover:underline">Simulateur Solaire FR</a>
+      <span>/</span>
+      <a href="/fr/villes/" class="hover:underline">Atlas France</a>
+      <span>/</span>
+      <span class="font-semibold" style="color: var(--ink-primary);">{left.brand} vs {right.brand}</span>
+    </nav>
+
+    <!-- Winner-First Verdict Hero (#0E4F3C + #9FE870 Badge) -->
+    <section
+      data-track-sec="fr_compare_winner_hero"
+      class="rounded-[24px] p-6 sm:p-9 text-white shadow-[var(--shadow-hero)]"
+      style="background: linear-gradient(135deg, #0E4F3C 0%, #09382A 100%);"
+    >
+      <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+        <span class="rounded-full px-3.5 py-1 uppercase tracking-wider" style="background: #9FE870; color: #09382A;">
+          Verdict {DATA_YEAR} · Avantage : {winner.brand}
+        </span>
+        <span class="rounded-full px-3 py-1 font-mono" style="background: rgba(255,255,255,0.12); color: #E9F9DF;">
+          Vérifié {DATA_AUDIT_DATE} · EDF 0,25 €/kWh
+        </span>
+      </div>
+
+      <h1 class="mt-4 font-display text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.08]">
+        {cmp.h1}
+      </h1>
+
+      <p class="mt-3 text-base sm:text-lg font-bold leading-snug" style="color: #9FE870;">
+        {cmp.winnerHeadline}
+      </p>
+
+      <p class="mt-2.5 max-w-3xl text-sm sm:text-base leading-relaxed" style="color: #D7EBE3;">
+        {cmp.verdictSummary}
+      </p>
+
+      <!-- Dual Regional FR CTAs -->
+      <div class="mt-6 flex flex-wrap items-center gap-3">
+        <a
+          href={`/api/go?p=${getRegionalAffiliateSlug(winner.slug, 'fr')}&pos=fr_cmp_${cmp.slug}`}
+          target="_blank"
+          rel="sponsored nofollow noopener"
+          class="ui-btn-primary spring-press inline-flex items-center gap-2 px-5 py-3 text-sm"
+        >
+          Voir le prix FR {winner.brand} ({winner.priceEur}) →
+        </a>
+        <a
+          href={`/api/go?p=${getRegionalAffiliateSlug(runnerUp.slug, 'fr')}&pos=fr_cmp_${cmp.slug}`}
+          target="_blank"
+          rel="sponsored nofollow noopener"
+          class="rounded-full px-5 py-3 text-sm font-bold transition hover:bg-white/20"
+          style="background: rgba(255,255,255,0.14); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.22);"
+        >
+          Voir le prix FR {runnerUp.brand} ({runnerUp.priceEur}) →
+        </a>
+        <a
+          href={cmp.presetUrl}
+          class="text-xs font-bold underline underline-offset-4 ml-1"
+          style="color: #E9F9DF;"
+        >
+          Simuler dans le calculateur FR →
+        </a>
+      </div>
+
+      <p class="mt-4 text-[11px]" style="color: #B7D9CC;">
+        <strong>Transparence éditoriale :</strong> Les liens produits via <code class="font-mono">/api/go</code> pointent vers les boutiques officielles France et peuvent générer une commission d’affiliation sans aucun surcoût pour vous.
+      </p>
+    </section>
+
+    <!-- 10-Row Native French Spec Comparison Table -->
+    <section data-track-sec="fr_compare_spec_matrix" class="space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 class="font-display text-2xl sm:text-3xl font-bold" style="color: var(--ink-primary);">
+            Fiche technique {DATA_YEAR} : face-à-face complet
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            {left.brand} ({left.flagshipModel}) contre {right.brand} ({right.flagshipModel}) selon les règles Enedis CACSI et NF C 15-100.
+          </p>
+        </div>
+        <div class="flex items-center gap-3 text-xs font-semibold" style="color: var(--ink-muted);">
+          <a href={`/compare/${cmp.enSlug}/`} hreflang="en" class="underline underline-offset-4">English version →</a>
+          <a href={`/de/vergleich/${cmp.slug}/`} hreflang="de" class="underline underline-offset-4">Version DE →</a>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-[18px] border shadow-[var(--shadow-soft)]" style="border-color: var(--border-subtle); background: #FFFFFF;">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: var(--bg-mist); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3.5 font-bold" style="color: var(--ink-secondary);">Critère technique</th>
+              <th class="px-4 py-3.5 font-bold" style="color: var(--ink-primary);">
+                {left.brand}
+                {cmp.winnerSlug === left.slug && (
+                  <span class="ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold" style="background: #9FE870; color: #09382A;">
+                    Vainqueur
+                  </span>
+                )}
+              </th>
+              <th class="px-4 py-3.5 font-bold" style="color: var(--ink-primary);">
+                {right.brand}
+                {cmp.winnerSlug === right.slug && (
+                  <span class="ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold" style="background: #9FE870; color: #09382A;">
+                    Vainqueur
+                  </span>
+                )}
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {specRows.map((row) => (
+              <tr class="hover:bg-[#F9FCFB]">
+                <td class="px-4 py-3 font-semibold" style="color: var(--ink-secondary);">{row.label}</td>
+                <td class="px-4 py-3 font-mono text-xs sm:text-sm" style="color: var(--ink-primary);">{row.l}</td>
+                <td class="px-4 py-3 font-mono text-xs sm:text-sm" style="color: var(--ink-primary);">{row.r}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Scenario Winner Matrix -->
+    <section data-track-sec="fr_compare_scenarios" class="space-y-4">
+      <div>
+        <h2 class="font-display text-2xl sm:text-3xl font-bold" style="color: var(--ink-primary);">
+          Quelle batterie gagne selon votre logement ?
+        </h2>
+        <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+          Arbitrage pratique selon l’accès au tableau électrique, l’option EDF Tempo et votre talon de consommation en journée.
+        </p>
+      </div>
+
+      <div class="overflow-x-auto rounded-[18px] border" style="border-color: var(--border-subtle); background: #FFFFFF;">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: var(--bg-mist); color: var(--ink-secondary); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3 font-bold">Profil de foyer</th>
+              <th class="px-4 py-3 font-bold">Choix gagnant</th>
+              <th class="px-4 py-3 font-bold">Pourquoi</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {cmp.scenarios.map((sc) => {
+              const isSkip = sc.winner.toLowerCase().includes('sans');
+              return (
+                <tr class="hover:bg-[#F9FCFB]">
+                  <td class="px-4 py-3.5 font-semibold" style="color: var(--ink-primary);">{sc.label}</td>
+                  <td class="px-4 py-3.5 whitespace-nowrap">
+                    <span
+                      class="rounded-full px-2.5 py-1 text-xs font-extrabold"
+                      style={isSkip ? 'background: #FEF3C7; color: #92400E;' : 'background: #E9F9DF; color: #09382A;'}
+                    >
+                      {sc.winner}
+                    </span>
+                  </td>
+                  <td class="px-4 py-3.5 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-secondary);">
+                    {sc.reason}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Live Paris vs Lyon vs Marseille 10-Year Payback Benchmark Table -->
+    <section
+      data-track-sec="fr_compare_payback_benchmark"
+      class="rounded-[20px] p-6 sm:p-8 space-y-4"
+      style="background: var(--bg-mist); border: 1px solid var(--border-subtle);"
+    >
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="font-display text-xl sm:text-2xl font-bold" style="color: var(--ink-primary);">
+            Rentabilité réelle sur 10 ans : Paris vs Lyon vs Marseille ({DATA_YEAR})
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            Modélisé au Tarif Bleu EDF (0,25 €/kWh, Sud 30°, 58 % d’autoconsommation de jour, rendement LFP 88 %) : 2 000Wc + 3,2 kWh face à un kit nu 880Wc.
+          </p>
+        </div>
+        <a href={cmp.presetUrl} class="ui-btn-primary px-4 py-2 text-xs">
+          Ouvrir ce scénario dans le simulateur →
+        </a>
+      </div>
+
+      <div class="overflow-x-auto rounded-2xl bg-white border" style="border-color: var(--border-subtle);">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: #F9FCFB; color: var(--ink-secondary); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3 font-bold">Ville</th>
+              <th class="px-4 py-3 font-bold">PVGIS / Tarif EDF</th>
+              <th class="px-4 py-3 font-bold">880Wc Sans Batterie</th>
+              <th class="px-4 py-3 font-bold">2 000Wc + 3,2 kWh</th>
+              <th class="px-4 py-3 font-bold">Gain Net 10 Ans (Stockage)</th>
+              <th class="px-4 py-3 font-bold">ROI Marginal Batterie</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {benchmarkRows.map((row) => (
+              <tr class="hover:bg-[#F9FCFB]">
+                <td class="px-4 py-3.5 font-bold" style="color: var(--ink-primary);">
+                  <a href={`/fr/villes/${row.citySlug}/`} class="hover:underline" style="color: var(--forest);">
+                    {row.cityName} →
+                  </a>
+                </td>
+                <td class="px-4 py-3.5 font-mono text-xs" style="color: var(--ink-secondary);">
+                  {row.bat.city.yieldPerKwp.toLocaleString('fr-FR')} kWh/kWc · {formatTariff(row.bat.tariffLocal, 'EUR')}
+                </td>
+                <td class="px-4 py-3.5 font-mono font-semibold" style="color: var(--ink-primary);">
+                  {row.bare.paybackYears.toFixed(1)} ans ({formatMoney(Math.round(row.bare.year1SavingsLocal), 'EUR')}/an)
+                </td>
+                <td class="px-4 py-3.5 font-mono font-extrabold" style="color: var(--forest);">
+                  {row.bat.paybackYears.toFixed(1)} ans ({formatMoney(Math.round(row.bat.year1SavingsLocal), 'EUR')}/an)
+                </td>
+                <td class="px-4 py-3.5 font-mono font-bold" style="color: var(--forest);">
+                  +{formatMoney(row.bat.tenYearNetLocal, 'EUR')}
+                </td>
+                <td class="px-4 py-3.5 font-mono text-xs" style="color: var(--ink-secondary);">
+                  {row.bat.batteryComparison.marginalPaybackYears.toFixed(1)} ans ({row.bat.batteryComparison.tenYearDeltaLocal >= 0 ? '+' : ''}{formatMoney(row.bat.batteryComparison.tenYearDeltaLocal, 'EUR')})
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Native French Pros, Cons & "À éviter si..." Cards -->
+    <section data-track-sec="fr_compare_pros_cons" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {[left, right].map((kit) => {
+        const isWin = kit.slug === cmp.winnerSlug;
+        const copy = FR_BRAND_COPY[kit.slug];
+        return (
+          <article
+            class="rounded-[20px] p-6 bg-white border flex flex-col justify-between gap-5 shadow-[var(--shadow-soft)]"
+            style={`border-color: ${isWin ? '#0E4F3C' : 'var(--border-subtle)'};`}
+          >
+            <div class="space-y-4">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span
+                    class="rounded-full px-2.5 py-0.5 text-[11px] font-extrabold"
+                    style={isWin ? 'background: #9FE870; color: #09382A;' : 'background: #F2F7F5; color: #0E4F3C;'}
+                  >
+                    {isWin ? `Vainqueur · ${copy.badge}` : copy.badge}
+                  </span>
+                  <h2 class="mt-2 font-display text-2xl font-bold" style="color: var(--ink-primary);">
+                    {kit.brand} ({kit.flagshipModel})
+                  </h2>
+                </div>
+                <span class="font-mono text-xs font-bold whitespace-nowrap" style="color: var(--forest);">
+                  {kit.priceEur}
+                </span>
+              </div>
+
+              <p class="text-sm leading-relaxed" style="color: var(--ink-secondary);">
+                {copy.summary}
+              </p>
+
+              <div class="space-y-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider" style="color: var(--forest);">
+                  Points forts en France
+                </h3>
+                <ul class="space-y-1.5 text-sm" style="color: var(--ink-primary);">
+                  {copy.pros.map((p) => (
+                    <li class="flex gap-2">
+                      <span class="font-bold" style="color: #0E4F3C;">✓</span>
+                      <span>{p}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div class="space-y-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider" style="color: #991B1B;">
+                  Limites réelles
+                </h3>
+                <ul class="space-y-1.5 text-sm" style="color: var(--ink-secondary);">
+                  {copy.cons.map((c) => (
+                    <li class="flex gap-2">
+                      <span class="font-bold" style="color: #B45309;">–</span>
+                      <span>{c}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div class="rounded-xl p-3.5 text-xs leading-relaxed" style="background: #FFFBF0; border: 1px solid #FCD34D; color: #78350F;">
+                <strong>À éviter si...</strong> {copy.skip}
+              </div>
+            </div>
+
+            <a
+              href={`/api/go?p=${getRegionalAffiliateSlug(kit.slug, 'fr')}&pos=fr_cmp_${cmp.slug}_card`}
+              target="_blank"
+              rel="sponsored nofollow noopener"
+              class={`w-full text-center py-3 px-4 text-xs font-extrabold ${isWin ? 'ui-btn-primary' : 'ui-btn-forest'}`}
+            >
+              Voir l’offre France {kit.brand} →
+            </a>
+          </article>
+        );
+      })}
+    </section>
+
+    <!-- Explicit Walk-Away Card -->
+    <section
+      data-track-sec="fr_compare_walk_away"
+      class="rounded-[20px] p-6 sm:p-7 space-y-2.5"
+      style="background: #FFFBF0; border: 1.5px solid #F59E0B;"
+    >
+      <div class="inline-block rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wider" style="background: #FEF3C7; color: #92400E;">
+        Garde-fou Rentabilité
+      </div>
+      <h2 class="font-display text-xl sm:text-2xl font-bold" style="color: #78350F;">
+        Quand éviter les deux batteries
+      </h2>
+      <p class="text-sm sm:text-base leading-relaxed font-medium" style="color: #451A03;">
+        {cmp.walkAwayRule}
+      </p>
+      <div class="pt-2 flex flex-wrap gap-4 text-xs font-bold">
+        <a href="/fr/" class="underline underline-offset-4" style="color: #92400E;">
+          Tester votre tarif dans le simulateur FR →
+        </a>
+        <a href="/resources/kit-solaire-plug-and-play-rentabilite-france-2026/" class="underline underline-offset-4" style="color: #92400E;">
+          Lire le guide rentabilité France 2026 →
+        </a>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section data-track-sec="fr_compare_faq" class="space-y-3">
+      <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+        Questions fréquentes : {left.brand} vs {right.brand}
+      </h2>
+      {faqs.map((f) => (
+        <details class="rounded-2xl bg-white p-5 border" style="border-color: var(--border-subtle);" open>
+          <summary class="cursor-pointer font-display text-base font-bold list-none flex items-center justify-between gap-2" style="color: var(--ink-primary);">
+            <span>{f.q}</span>
+            <span class="font-mono text-xs" style="color: var(--forest);">+</span>
+          </summary>
+          <p class="mt-2 text-sm leading-relaxed" style="color: var(--ink-secondary);">{f.a}</p>
+        </details>
+      ))}
+    </section>
+
+    <!-- Related FR Links -->
+    <section data-track-sec="fr_compare_related" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="rounded-[18px] p-5 space-y-3" style="background: var(--bg-mist); border: 1px solid var(--border-subtle);">
+        <h2 class="font-display text-lg font-bold" style="color: var(--ink-primary);">
+          Autres comparatifs &amp; guides France
+        </h2>
+        <ul class="space-y-2 text-xs">
+          {otherFrCompares.map((oc) => (
+            <li>
+              <a href={`/fr/comparatif/${oc.slug}/`} class="font-bold hover:underline" style="color: var(--forest);">
+                ⚖ {oc.h1}
+              </a>
+            </li>
+          ))}
+          <li>
+            <a href="/resources/kit-solaire-plug-and-play-rentabilite-france-2026/" class="font-semibold hover:underline" style="color: var(--ink-primary);">
+              ▤ Kit Solaire Plug &amp; Play France 2026 (EDF &amp; CACSI)
+            </a>
+          </li>
+          <li>
+            <a href="/fr/" class="font-semibold hover:underline" style="color: var(--ink-primary);">
+              ▤ Simulateur Kit Solaire &amp; Batterie France
+            </a>
+          </li>
+          <li>
+            <a href="/fr/villes/" class="font-semibold hover:underline" style="color: var(--ink-primary);">
+              ▤ Atlas Solaire France : 6 Villes &amp; Rentabilité EDF
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div class="rounded-[18px] p-5 space-y-3" style="background: var(--bg-mist); border: 1px solid var(--border-subtle);">
+        <h2 class="font-display text-lg font-bold" style="color: var(--ink-primary);">
+          Simulateurs par ville en France
+        </h2>
+        <div class="grid grid-cols-2 gap-2">
+          {[
+            { slug: 'paris', label: 'Paris' },
+            { slug: 'lyon', label: 'Lyon' },
+            { slug: 'marseille', label: 'Marseille' },
+            { slug: 'toulouse', label: 'Toulouse' },
+          ].map((c) => (
+            <a
+              href={`/fr/villes/${c.slug}/`}
+              class="rounded-xl bg-white px-3 py-2.5 text-xs font-semibold border hover:border-[#0E4F3C] transition"
+              style="border-color: var(--border-subtle); color: var(--ink-primary);"
+            >
+              Kit Solaire {c.label} →
+            </a>
+          ))}
+        </div>
+      </div>
+    </section>
+  </div>
+</BaseLayout>

@@ -1,0 +1,619 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { SITE } from '../../../config/site';
+import {
+  DATA_AUDIT_DATE,
+  DATA_YEAR,
+  HARDWARE_BY_SLUG,
+  LOCALIZED_COMPARES,
+  computeSolarPayback,
+  formatMoney,
+  formatTariff,
+  getRegionalAffiliateSlug,
+  type HardwareKitSpec,
+  type LocalizedCompareSpec,
+} from '../../../data/solar-data';
+
+export function getStaticPaths() {
+  return LOCALIZED_COMPARES.filter((c) => c.locale === 'de').map((cmp) => ({
+    params: { slug: cmp.slug },
+    props: { cmp },
+  }));
+}
+
+interface Props {
+  cmp: LocalizedCompareSpec;
+}
+
+const { cmp } = Astro.props;
+const left = HARDWARE_BY_SLUG[cmp.leftSlug];
+const right = HARDWARE_BY_SLUG[cmp.rightSlug];
+const winner = HARDWARE_BY_SLUG[cmp.winnerSlug];
+const runnerUp = cmp.winnerSlug === cmp.leftSlug ? right : left;
+
+// Guarantee rendered <title> <= 60 chars even with BaseLayout suffix rule
+const pageTitle =
+  cmp.title.length === 48
+    ? `${cmp.title} & ROI`
+    : cmp.title.length <= 60
+      ? cmp.title
+      : cmp.title.slice(0, 60);
+const pageDesc = cmp.metaDesc.length <= 158 ? cmp.metaDesc : cmp.metaDesc.slice(0, 155) + '…';
+
+const frCounterpart = LOCALIZED_COMPARES.find((c) => c.locale === 'fr' && c.enSlug === cmp.enSlug);
+
+const hreflangLinks = [
+  { lang: 'de', href: `${SITE.url}/de/vergleich/${cmp.slug}/` },
+  { lang: 'en', href: `${SITE.url}/compare/${cmp.enSlug}/` },
+  ...(frCounterpart ? [{ lang: 'fr', href: `${SITE.url}/fr/comparatif/${frCounterpart.slug}/` }] : []),
+  { lang: 'x-default', href: `${SITE.url}/compare/${cmp.enSlug}/` },
+];
+
+// Live Berlin & Munich 10-Year Payback Benchmarks
+const berlinBat = computeSolarPayback({ citySlug: 'berlin', systemKey: 'balcony2000_bat32', orientation: 'south' });
+const berlinBare = computeSolarPayback({ citySlug: 'berlin', systemKey: 'balcony800', orientation: 'south' });
+const munichBat = computeSolarPayback({ citySlug: 'munich', systemKey: 'balcony2000_bat32', orientation: 'south' });
+const munichBare = computeSolarPayback({ citySlug: 'munich', systemKey: 'balcony800', orientation: 'south' });
+
+const benchmarkRows = [
+  { cityName: 'Berlin', citySlug: 'berlin', bare: berlinBare, bat: berlinBat },
+  { cityName: 'München', citySlug: 'munich', bare: munichBare, bat: munichBat },
+];
+
+// 10-row German Spec Comparison Table
+const specRows = [
+  { label: 'Flaggschiff-Serie', l: left.flagshipModel, r: right.flagshipModel },
+  { label: 'Straßenpreis (DE, 0 % MwSt)', l: left.priceEur, r: right.priceEur },
+  { label: 'Max. Solar-Eingang (DC)', l: `${left.maxSolarInputW} W`, r: `${right.maxSolarInputW} W` },
+  { label: 'Unabhängige MPPT-Tracker', l: `${left.mpptCount} MPPTs`, r: `${right.mpptCount} MPPTs` },
+  { label: 'Basis- / Max.-Kapazität', l: `${left.baseBatteryKwh} kWh (bis ${left.maxBatteryKwh} kWh)`, r: `${right.baseBatteryKwh} kWh (bis ${right.maxBatteryKwh} kWh)` },
+  { label: 'AC-Einspeiseleistung (DE)', l: `${left.acOutputW} W (Solarpaket I)`, r: `${right.acOutputW} W (Solarpaket I)` },
+  { label: 'Wetterfestigkeit (IP)', l: left.ipRating, r: right.ipRating },
+  { label: 'Winter-Heizfolie (LFP)', l: left.coldWeatherHeating ? 'Ja (Selbstheizend)' : 'Nein (Innenbetrieb)', r: right.coldWeatherHeating ? 'Ja (Selbstheizend)' : 'Nein (Innenbetrieb)' },
+  { label: 'Smart Meter / Nulleinspeisung', l: left.smartMeterSupport, r: right.smartMeterSupport },
+  { label: 'Herstellergarantie', l: `${left.warrantyYears} Jahre`, r: `${right.warrantyYears} Jahre` },
+];
+
+// Native German Pros / Cons / Skip cards per brand
+const DE_BRAND_COPY: Record<
+  HardwareKitSpec['slug'],
+  { badge: string; summary: string; pros: string[]; cons: string[]; skip: string }
+> = {
+  'anker-solix': {
+    badge: 'Testsieger All-in-One',
+    summary: 'Vereint 800W-Wechselrichter, 4 getrennte MPPT-Tracker und erweiterbaren 1,6-kWh-LFP-Speicher in einem wetterfesten IP65-Gehäuse mit sehr stabiler App.',
+    pros: [
+      '4 unabhängige MPPTs für gemischte Ost/West- oder teilverschattete Balkonmodule',
+      'Integrierter 800W-Wechselrichter plus 1.000W-Notstromsteckdose in einem Gerät',
+      'Direkte Shelly-Pro-3EM- und Anker-Smart-Meter-Einbindung für Nulleinspeisung',
+    ],
+    cons: [
+      'Höherer Kaufpreis pro kWh gegenüber Zendure verlängert die reine Akku-Amortisation etwas',
+      'Erweiterungsakkus sind proprietär an das Anker-Ökosystem gebunden',
+    ],
+    skip: 'Nicht ideal, wenn Sie im Homeoffice ohnehin >250W Grundlast haben und nur 2 Module montieren: ein 880Wp-Set ohne Akku amortisiert sich 3 Jahre früher.',
+  },
+  zendure: {
+    badge: 'Bestes €/kWh-Verhältnis',
+    summary: 'Günstigster Straßenpreis pro kWh im Mainstream-Segment, inklusive bidirektionalem AC-Laden für dynamische Stromtarife und breiter Shelly-/Ecotracker-Unterstützung.',
+    pros: [
+      'Niedrigste €/kWh-Anschaffungskosten verkürzen die Speicher-Amortisation um 8 bis 12 Monate',
+      'Bidirektionales AC-Laden nutzt günstige Tibber- oder Awattar-Nachtstunden im Winter',
+      'Unterstützt neben Shelly Pro 3EM auch den optischen Ecotracker IR ohne Elektriker',
+    ],
+    cons: [
+      'Größere Firmware-Updates erfordern gelegentlich ein erneutes Prüfen der App-Regeln',
+      'Etwas mehr Konfigurationsaufwand für Einsteiger als beim Anker-Plug-and-Play-Block',
+    ],
+    skip: 'Nicht ideal, wenn Sie keinerlei Lust auf Smart-Meter-Feintuning oder dynamische Stromtarife haben.',
+  },
+  ecoflow: {
+    badge: 'Bester Mieter-Speicher',
+    summary: 'Führende Smart-Plug-Laststeuerung für Mietwohnungen ohne Zugang zum Sicherungskasten, kombiniert mit 4 MPPTs und bis zu 11,5 kWh Erweiterung.',
+    pros: [
+      'EcoFlow Smart Plugs steuern Kühlschrank, Schreibtisch und Waschmaschine ohne Zählerschrank-Umbau',
+      'Flexible Nutzung im Verbund mit tragbaren DELTA-Powerstations für Camping & Notstrom',
+      'Unterstützt dynamische Stromtarife (Tibber / Octopus) für Winter-Arbitrage',
+    ],
+    cons: [
+      'Ältere PowerStream-Wechselrichter werden in praller Sommersonne recht warm',
+      'Smart-Plug-Automationen hängen stärker von einer stabilen Cloud-Verbindung ab',
+    ],
+    skip: 'Nicht ideal, wenn Sie eine 100 % lokale Home-Assistant-Steuerung komplett ohne Cloud voraussetzen.',
+  },
+  jackery: {
+    badge: 'Mobil & Leise',
+    summary: 'Kompakte Off-Grid-Powerstation für Camping und Notstrom, nicht auf europäische 800W-Schuko-Netzeinspeisung ausgelegt.',
+    pros: ['Sehr leiser Innenbetrieb (<30 dB)', 'Leichtes Gehäuse für mobilen Einsatz'],
+    cons: ['Keine 800W-Netzeinspeisung nach Solarpaket I'],
+    skip: 'Für deutsche Balkonkraftwerke mit Netzeinspeisung lieber Anker SOLIX, Zendure oder EcoFlow wählen.',
+  },
+  bluetti: {
+    badge: '2.400W Notstrom',
+    summary: 'Leistungsstarke 2.400W-Wechselrichterleistung für schwere Verbraucher im Off-Grid- und Backup-Betrieb.',
+    pros: ['2.400W Dauerleistung für Küchengeräte', '1.200W Solar-Ladeleistung'],
+    cons: ['Hohes Gewicht (~28 kg)', 'Weniger ausgereifte DE-Smart-Meter-Integration'],
+    skip: 'Nicht ideal für leichte Balkon-Speicher unter 15 kg.',
+  },
+};
+
+const otherDeCompares = LOCALIZED_COMPARES.filter((c) => c.locale === 'de' && c.slug !== cmp.slug);
+
+const faqs = [
+  ...cmp.faqs,
+  {
+    q: `Wie hoch ist die 10-Jahres-Ersparnis von ${left.brand} und ${right.brand} in Berlin und München?`,
+    a: `Mit 2.000Wp Modulleistung und 3,2 kWh LFP-Speicher erwirtschaftet das Setup in Berlin rund ${formatMoney(berlinBat.tenYearNetLocal, 'EUR')} netto in 10 Jahren (Amortisation ${berlinBat.paybackYears.toFixed(1)} Jahre) und in München sogar ${formatMoney(munichBat.tenYearNetLocal, 'EUR')} netto (Amortisation ${munichBat.paybackYears.toFixed(1)} Jahre).`,
+  },
+];
+
+const articleLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Article',
+  headline: cmp.h1,
+  description: pageDesc,
+  inLanguage: 'de',
+  datePublished: DATA_AUDIT_DATE,
+  dateModified: DATA_AUDIT_DATE,
+  author: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+  publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+  mainEntityOfPage: `${SITE.url}/de/vergleich/${cmp.slug}/`,
+};
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Rechner DE', item: `${SITE.url}/de/` },
+    { '@type': 'ListItem', position: 2, name: 'Vergleiche', item: `${SITE.url}/compare/` },
+    { '@type': 'ListItem', position: 3, name: `${left.brand} vs. ${right.brand}`, item: `${SITE.url}/de/vergleich/${cmp.slug}/` },
+  ],
+};
+
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqs.map((f) => ({
+    '@type': 'Question',
+    name: f.q,
+    acceptedAnswer: { '@type': 'Answer', text: f.a },
+  })),
+};
+
+const nextSteps = [
+  {
+    href: cmp.presetUrl,
+    label: 'Live-Simulation DE',
+    title: 'Mit eigenem Strompreis nachrechnen',
+    desc: 'Vorbelegt mit 2.000Wp + 3,2 kWh Speicher und deutschen PVGIS-Daten.',
+  },
+  {
+    href: '/de/staedte/munich/',
+    label: 'Stadt-Analyse',
+    title: 'Balkonkraftwerk München 2026',
+    desc: '1.185 kWh/kWp Ertrag, 6-Stufen-Matrix und Speicher-Schwellenwert.',
+  },
+  {
+    href: '/resources/balkonkraftwerk-800w-amortisation-2026/',
+    label: 'DE Ratgeber',
+    title: 'Wann sich ein Speicher wirklich lohnt',
+    desc: 'Solarpaket I, 800W-Abregelung und Shelly-Pro-3EM-Rendite im Detail.',
+  },
+];
+---
+
+<BaseLayout
+  lang="de"
+  title={pageTitle}
+  description={pageDesc}
+  hreflangLinks={hreflangLinks}
+  jsonLd={[articleLd, breadcrumbLd, faqLd]}
+  pageType="compare-de"
+  nextSteps={nextSteps}
+>
+  <div class="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10 space-y-10">
+    <!-- Breadcrumb -->
+    <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-2 text-xs font-medium" style="color: var(--ink-muted);">
+      <a href="/de/" class="hover:underline">Balkonkraftwerk-Rechner DE</a>
+      <span>/</span>
+      <a href="/compare/" class="hover:underline">Speicher-Vergleiche</a>
+      <span>/</span>
+      <span class="font-semibold" style="color: var(--ink-primary);">{left.brand} vs. {right.brand}</span>
+    </nav>
+
+    <!-- Winner-First Verdict Hero (#0E4F3C + #9FE870 Badge) -->
+    <section
+      data-track-sec="de_compare_winner_hero"
+      class="rounded-[24px] p-6 sm:p-9 text-white shadow-[var(--shadow-hero)]"
+      style="background: linear-gradient(135deg, #0E4F3C 0%, #09382A 100%);"
+    >
+      <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+        <span class="rounded-full px-3.5 py-1 uppercase tracking-wider" style="background: #9FE870; color: #09382A;">
+          Testsieger-Fazit · Vorteil: {winner.brand}
+        </span>
+        <span class="rounded-full px-3 py-1 font-mono" style="background: rgba(255,255,255,0.12); color: #E9F9DF;">
+          Geprüft {DATA_AUDIT_DATE} · DE 230V
+        </span>
+      </div>
+
+      <h1 class="mt-4 font-display text-3xl sm:text-4xl font-extrabold tracking-tight leading-[1.08]">
+        {cmp.h1}
+      </h1>
+
+      <p class="mt-3 text-base sm:text-lg font-bold leading-snug" style="color: #9FE870;">
+        {cmp.winnerHeadline}
+      </p>
+
+      <p class="mt-2.5 max-w-3xl text-sm sm:text-base leading-relaxed" style="color: #D7EBE3;">
+        {cmp.verdictSummary}
+      </p>
+
+      <!-- Dual Regional DE CTAs -->
+      <div class="mt-6 flex flex-wrap items-center gap-3">
+        <a
+          href={`/api/go?p=${getRegionalAffiliateSlug(winner.slug, 'de')}&pos=de_cmp_${cmp.slug}`}
+          target="_blank"
+          rel="sponsored nofollow noopener"
+          class="ui-btn-primary spring-press inline-flex items-center gap-2 px-5 py-3 text-sm"
+        >
+          {winner.brand} Preis DE prüfen ({winner.priceEur}) →
+        </a>
+        <a
+          href={`/api/go?p=${getRegionalAffiliateSlug(runnerUp.slug, 'de')}&pos=de_cmp_${cmp.slug}`}
+          target="_blank"
+          rel="sponsored nofollow noopener"
+          class="rounded-full px-5 py-3 text-sm font-bold transition hover:bg-white/20"
+          style="background: rgba(255,255,255,0.14); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.22);"
+        >
+          {runnerUp.brand} Preis DE prüfen ({runnerUp.priceEur}) →
+        </a>
+        <a
+          href={cmp.presetUrl}
+          class="text-xs font-bold underline underline-offset-4 ml-1"
+          style="color: #E9F9DF;"
+        >
+          Live im DE-Rechner simulieren →
+        </a>
+      </div>
+
+      <p class="mt-4 text-[11px]" style="color: #B7D9CC;">
+        <strong>Transparenzhinweis:</strong> Produktlinks über <code class="font-mono">/api/go</code> führen zu deutschen Hersteller-Shops (0 % MwSt) und sind Partnerlinks ohne Mehrkosten für Sie.
+      </p>
+    </section>
+
+    <!-- 10-Row German Spec Comparison Table -->
+    <section data-track-sec="de_compare_spec_matrix" class="space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 class="font-display text-2xl sm:text-3xl font-bold" style="color: var(--ink-primary);">
+            Technische Daten {DATA_YEAR} im Direktvergleich
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            {left.brand} ({left.flagshipModel}) gegen {right.brand} ({right.flagshipModel}) nach Solarpaket-I-Kriterien.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-3">
+          <a href={`/compare/${cmp.enSlug}/`} hreflang="en" class="text-xs font-semibold underline underline-offset-4" style="color: var(--ink-muted);">
+            English comparison →
+          </a>
+          {frCounterpart && (
+            <a href={`/fr/comparatif/${frCounterpart.slug}/`} hreflang="fr" class="text-xs font-semibold underline underline-offset-4" style="color: var(--ink-muted);">
+              Version française →
+            </a>
+          )}
+        </div>
+      </div>
+
+      <div class="overflow-x-auto rounded-[18px] border shadow-[var(--shadow-soft)]" style="border-color: var(--border-subtle); background: #FFFFFF;">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: var(--bg-mist); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3.5 font-bold" style="color: var(--ink-secondary);">Kriterium</th>
+              <th class="px-4 py-3.5 font-bold" style="color: var(--ink-primary);">
+                {left.brand}
+                {cmp.winnerSlug === left.slug && (
+                  <span class="ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold" style="background: #9FE870; color: #09382A;">
+                    Testsieger
+                  </span>
+                )}
+              </th>
+              <th class="px-4 py-3.5 font-bold" style="color: var(--ink-primary);">
+                {right.brand}
+                {cmp.winnerSlug === right.slug && (
+                  <span class="ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold" style="background: #9FE870; color: #09382A;">
+                    Testsieger
+                  </span>
+                )}
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {specRows.map((row) => (
+              <tr class="hover:bg-[#F9FCFB]">
+                <td class="px-4 py-3 font-semibold" style="color: var(--ink-secondary);">{row.label}</td>
+                <td class="px-4 py-3 font-mono text-xs sm:text-sm" style="color: var(--ink-primary);">{row.l}</td>
+                <td class="px-4 py-3 font-mono text-xs sm:text-sm" style="color: var(--ink-primary);">{row.r}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Scenario Winner Matrix -->
+    <section data-track-sec="de_compare_scenarios" class="space-y-4">
+      <div>
+        <h2 class="font-display text-2xl sm:text-3xl font-bold" style="color: var(--ink-primary);">
+          Welcher Speicher gewinnt in welchem Haushalt?
+        </h2>
+        <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+          Praxis-Entscheidung nach Zählerschrank-Zugang, dynamischem Stromtarif und Tages-Grundlast.
+        </p>
+      </div>
+
+      <div class="overflow-x-auto rounded-[18px] border" style="border-color: var(--border-subtle); background: #FFFFFF;">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: var(--bg-mist); color: var(--ink-secondary); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3 font-bold">Haushalts-Szenario</th>
+              <th class="px-4 py-3 font-bold">Sieger</th>
+              <th class="px-4 py-3 font-bold">Begründung</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {cmp.scenarios.map((sc) => {
+              const isSkip = sc.winner.toLowerCase().includes('kein');
+              return (
+                <tr class="hover:bg-[#F9FCFB]">
+                  <td class="px-4 py-3.5 font-semibold" style="color: var(--ink-primary);">{sc.label}</td>
+                  <td class="px-4 py-3.5 whitespace-nowrap">
+                    <span
+                      class="rounded-full px-2.5 py-1 text-xs font-extrabold"
+                      style={isSkip ? 'background: #FEF3C7; color: #92400E;' : 'background: #E9F9DF; color: #09382A;'}
+                    >
+                      {sc.winner}
+                    </span>
+                  </td>
+                  <td class="px-4 py-3.5 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-secondary);">
+                    {sc.reason}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Live Berlin / Munich 10-Year Payback Benchmark Table -->
+    <section
+      data-track-sec="de_compare_payback_benchmark"
+      class="rounded-[20px] p-6 sm:p-8 space-y-4"
+      style="background: var(--bg-mist); border: 1px solid var(--border-subtle);"
+    >
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="font-display text-xl sm:text-2xl font-bold" style="color: var(--ink-primary);">
+            Reale 10-Jahres-Amortisation: Berlin vs. München ({DATA_YEAR})
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            Berechnet mit PVGIS-Daten (Süd 30°, 58 % Tagesverbrauch, 88 % LFP-Wirkungsgrad) für 2.000Wp + 3,2 kWh Speicher gegenüber 880Wp ohne Akku.
+          </p>
+        </div>
+        <a href={cmp.presetUrl} class="ui-btn-primary px-4 py-2 text-xs">
+          Preset im DE-Rechner öffnen →
+        </a>
+      </div>
+
+      <div class="overflow-x-auto rounded-2xl bg-white border" style="border-color: var(--border-subtle);">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: #F9FCFB; color: var(--ink-secondary); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3 font-bold">Stadt</th>
+              <th class="px-4 py-3 font-bold">Ertrag / Tarif</th>
+              <th class="px-4 py-3 font-bold">880Wp Ohne Akku</th>
+              <th class="px-4 py-3 font-bold">2.000Wp + 3,2 kWh</th>
+              <th class="px-4 py-3 font-bold">10-J.-Netto (Speicher)</th>
+              <th class="px-4 py-3 font-bold">Akku-Zusatz-ROI</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {benchmarkRows.map((row) => (
+              <tr class="hover:bg-[#F9FCFB]">
+                <td class="px-4 py-3.5 font-bold" style="color: var(--ink-primary);">
+                  <a href={`/de/staedte/${row.citySlug}/`} class="hover:underline" style="color: var(--forest);">
+                    {row.cityName} →
+                  </a>
+                </td>
+                <td class="px-4 py-3.5 font-mono text-xs" style="color: var(--ink-secondary);">
+                  {row.bat.city.yieldPerKwp.toLocaleString('de-DE')} kWh/kWp · {formatTariff(row.bat.tariffLocal, 'EUR')}
+                </td>
+                <td class="px-4 py-3.5 font-mono font-semibold" style="color: var(--ink-primary);">
+                  {row.bare.paybackYears.toFixed(1)} J. ({formatMoney(Math.round(row.bare.year1SavingsLocal), 'EUR')}/J.)
+                </td>
+                <td class="px-4 py-3.5 font-mono font-extrabold" style="color: var(--forest);">
+                  {row.bat.paybackYears.toFixed(1)} J. ({formatMoney(Math.round(row.bat.year1SavingsLocal), 'EUR')}/J.)
+                </td>
+                <td class="px-4 py-3.5 font-mono font-bold" style="color: var(--forest);">
+                  +{formatMoney(row.bat.tenYearNetLocal, 'EUR')}
+                </td>
+                <td class="px-4 py-3.5 font-mono text-xs" style="color: var(--ink-secondary);">
+                  {row.bat.batteryComparison.marginalPaybackYears.toFixed(1)} J. ({row.bat.batteryComparison.tenYearDeltaLocal >= 0 ? '+' : ''}{formatMoney(row.bat.batteryComparison.tenYearDeltaLocal, 'EUR')})
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Pros, Cons & "Für wen nicht geeignet" -->
+    <section data-track-sec="de_compare_pros_cons" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {[left, right].map((kit) => {
+        const isWin = kit.slug === cmp.winnerSlug;
+        const copy = DE_BRAND_COPY[kit.slug];
+        return (
+          <article
+            class="rounded-[20px] p-6 bg-white border flex flex-col justify-between gap-5 shadow-[var(--shadow-soft)]"
+            style={`border-color: ${isWin ? '#0E4F3C' : 'var(--border-subtle)'};`}
+          >
+            <div class="space-y-4">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span
+                    class="rounded-full px-2.5 py-0.5 text-[11px] font-extrabold"
+                    style={isWin ? 'background: #9FE870; color: #09382A;' : 'background: #F2F7F5; color: #0E4F3C;'}
+                  >
+                    {isWin ? `Testsieger · ${copy.badge}` : copy.badge}
+                  </span>
+                  <h2 class="mt-2 font-display text-2xl font-bold" style="color: var(--ink-primary);">
+                    {kit.brand} ({kit.flagshipModel})
+                  </h2>
+                </div>
+                <span class="font-mono text-xs font-bold whitespace-nowrap" style="color: var(--forest);">
+                  {kit.priceEur}
+                </span>
+              </div>
+
+              <p class="text-sm leading-relaxed" style="color: var(--ink-secondary);">
+                {copy.summary}
+              </p>
+
+              <div class="space-y-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider" style="color: var(--forest);">
+                  Stärken im DE-Alltag
+                </h3>
+                <ul class="space-y-1.5 text-sm" style="color: var(--ink-primary);">
+                  {copy.pros.map((p) => (
+                    <li class="flex gap-2">
+                      <span class="font-bold" style="color: #0E4F3C;">✓</span>
+                      <span>{p}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div class="space-y-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider" style="color: #991B1B;">
+                  Reale Schwächen
+                </h3>
+                <ul class="space-y-1.5 text-sm" style="color: var(--ink-secondary);">
+                  {copy.cons.map((c) => (
+                    <li class="flex gap-2">
+                      <span class="font-bold" style="color: #B45309;">–</span>
+                      <span>{c}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div class="rounded-xl p-3.5 text-xs leading-relaxed" style="background: #FFFBF0; border: 1px solid #FCD34D; color: #78350F;">
+                <strong>Für wen nicht geeignet:</strong> {copy.skip}
+              </div>
+            </div>
+
+            <a
+              href={`/api/go?p=${getRegionalAffiliateSlug(kit.slug, 'de')}&pos=de_cmp_${cmp.slug}_card`}
+              target="_blank"
+              rel="sponsored nofollow noopener"
+              class={`w-full text-center py-3 px-4 text-xs font-extrabold ${isWin ? 'ui-btn-primary' : 'ui-btn-forest'}`}
+            >
+              {kit.brand} Deutschland Angebot prüfen →
+            </a>
+          </article>
+        );
+      })}
+    </section>
+
+    <!-- Explicit Walk-Away Card -->
+    <section
+      data-track-sec="de_compare_walk_away"
+      class="rounded-[20px] p-6 sm:p-7 space-y-2.5"
+      style="background: #FFFBF0; border: 1.5px solid #F59E0B;"
+    >
+      <div class="inline-block rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wider" style="background: #FEF3C7; color: #92400E;">
+        Ehrliche Kaufbremse
+      </div>
+      <h2 class="font-display text-xl sm:text-2xl font-bold" style="color: #78350F;">
+        Wann Sie beide Speicher weglassen sollten
+      </h2>
+      <p class="text-sm sm:text-base leading-relaxed font-medium" style="color: #451A03;">
+        {cmp.walkAwayRule}
+      </p>
+      <div class="pt-2 flex flex-wrap gap-4 text-xs font-bold">
+        <a href={cmp.presetUrl} class="underline underline-offset-4" style="color: #92400E;">
+          Mit eigenem Tarif im DE-Rechner prüfen →
+        </a>
+        <a href="/resources/balkonkraftwerk-800w-amortisation-2026/" class="underline underline-offset-4" style="color: #92400E;">
+          Zur Speicher-vs-Ohne-Speicher-Rechnung →
+        </a>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section data-track-sec="de_compare_faq" class="space-y-3">
+      <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+        Häufige Fragen: {left.brand} vs. {right.brand}
+      </h2>
+      {faqs.map((f) => (
+        <details class="rounded-2xl bg-white p-5 border" style="border-color: var(--border-subtle);" open>
+          <summary class="cursor-pointer font-display text-base font-bold list-none flex items-center justify-between gap-2" style="color: var(--ink-primary);">
+            <span>{f.q}</span>
+            <span class="font-mono text-xs" style="color: var(--forest);">+</span>
+          </summary>
+          <p class="mt-2 text-sm leading-relaxed" style="color: var(--ink-secondary);">{f.a}</p>
+        </details>
+      ))}
+    </section>
+
+    <!-- Related DE Links -->
+    <section data-track-sec="de_compare_related" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="rounded-[18px] p-5 space-y-3" style="background: var(--bg-mist); border: 1px solid var(--border-subtle);">
+        <h2 class="font-display text-lg font-bold" style="color: var(--ink-primary);">
+          Weitere DE-Vergleiche &amp; Ratgeber
+        </h2>
+        <ul class="space-y-2 text-xs">
+          {otherDeCompares.map((oc) => (
+            <li>
+              <a href={`/de/vergleich/${oc.slug}/`} class="font-bold hover:underline" style="color: var(--forest);">
+                ⚖ {oc.h1}
+              </a>
+            </li>
+          ))}
+          <li>
+            <a href="/resources/balkonkraftwerk-800w-amortisation-2026/" class="font-semibold hover:underline" style="color: var(--ink-primary);">
+              ▤ Balkonkraftwerk 800W mit &amp; ohne Speicher (2026)
+            </a>
+          </li>
+          <li>
+            <a href="/de/" class="font-semibold hover:underline" style="color: var(--ink-primary);">
+              ▤ Balkonkraftwerk &amp; Speicher Rechner DE
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div class="rounded-[18px] p-5 space-y-3" style="background: var(--bg-mist); border: 1px solid var(--border-subtle);">
+        <h2 class="font-display text-lg font-bold" style="color: var(--ink-primary);">
+          Beliebte DE-Städterechner
+        </h2>
+        <div class="grid grid-cols-2 gap-2">
+          {[
+            { slug: 'berlin', label: 'Berlin' },
+            { slug: 'munich', label: 'München' },
+            { slug: 'hamburg', label: 'Hamburg' },
+            { slug: 'freiburg', label: 'Freiburg' },
+          ].map((c) => (
+            <a
+              href={`/de/staedte/${c.slug}/`}
+              class="rounded-xl bg-white px-3 py-2.5 text-xs font-semibold border hover:border-[#0E4F3C] transition"
+              style="border-color: var(--border-subtle); color: var(--ink-primary);"
+            >
+              Balkonkraftwerk {c.label} →
+            </a>
+          ))}
+        </div>
+      </div>
+    </section>
+  </div>
+</BaseLayout>

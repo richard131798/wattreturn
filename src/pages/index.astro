@@ -1,0 +1,761 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SolarPaybackApp from '../components/SolarPaybackApp.astro';
+import { SITE } from '../config/site';
+import {
+  CITY_BY_SLUG,
+  COMPARE_PAGES,
+  GUIDES,
+  HARDWARE_KITS,
+  LOCALE_UI,
+  computeSolarPayback,
+  formatMoney,
+  formatTariff,
+} from '../data/solar-data';
+
+const ui = LOCALE_UI.en;
+
+const hreflangLinks = [
+  { lang: 'en', href: `${SITE.url}/` },
+  { lang: 'de', href: `${SITE.url}/de/` },
+  { lang: 'fr', href: `${SITE.url}/fr/` },
+  { lang: 'ja', href: `${SITE.url}/ja/` },
+  { lang: 'x-default', href: `${SITE.url}/` },
+];
+
+const FEATURED_CITY_SLUGS = [
+  'berlin',
+  'munich',
+  'hamburg',
+  'freiburg',
+  'vienna',
+  'zurich',
+  'paris',
+  'lyon',
+  'marseille',
+  'tokyo',
+  'los-angeles',
+  'madrid',
+];
+
+const cityBenchmarks = FEATURED_CITY_SLUGS.map((slug) => {
+  const city = CITY_BY_SLUG[slug];
+  const bare = computeSolarPayback({
+    citySlug: slug,
+    systemKey: city.countryCode === 'JP' ? 'portable1000' : 'balcony800',
+    orientation: 'south',
+    currency: city.currency,
+  });
+  const bat = computeSolarPayback({
+    citySlug: slug,
+    systemKey: city.countryCode === 'JP' ? 'portable1000' : 'balcony2000_bat32',
+    orientation: 'south',
+    currency: city.currency,
+  });
+  return { city, bare, bat };
+});
+
+const homeFaq = [
+  {
+    q: 'Does a balcony solar battery actually pay for itself in 2026?',
+    a: 'Only under three conditions: a retail electricity tariff of at least €0.32/kWh (such as Germany or California), at least 1,600Wp–2,000Wp of panels to cycle the battery 180+ days per year, and smart-meter or smart-plug zero-export control. At lower tariffs like €0.25/kWh in northern France or with only 2 panels, bare 880Wp microinverter kits deliver faster payback and higher 10-year return per euro.',
+  },
+  {
+    q: 'How does WattReturn model 800W inverter clipping and LFP battery losses?',
+    a: 'WattReturn uses 2026 PVGIS monthly irradiance curves across 32 cities, applies orientation and tilt factors (South 30°, East–West 15°, Vertical 90°, Flat 10°), calculates DC/AC inverter clipping above a 1.15 ratio (reduced by 70% on DC-coupled balcony batteries), and applies 88% LiFePO4 round-trip efficiency plus 0.85%/yr battery and panel aging.',
+  },
+  {
+    q: 'Is plug-in balcony solar legal in Germany, France, Japan, and the US?',
+    a: 'Germany allows up to 800W AC inverter output and 2,000Wp DC panels with simplified MaStR registration under Solarpaket I. France requires a free Enedis CACSI declaration. Switzerland caps standard T13 plug-in sockets at 600W AC. Utah legalized UL-listed 1,200W plug-in solar (HB 340), while Japan and most US states prohibit wall-outlet backfeed and require off-grid portable power stations.',
+  },
+  {
+    q: 'Why does East–West 15° sometimes beat South 30° on an 800W balcony system?',
+    a: 'Because plug-in solar exports pay €0.00/kWh. A 4-panel South array hits a sharp midday spike that clips against the 800W AC limit and spills unpaid surplus, whereas an East–West split cuts clipping by 65% and spreads generation across morning and late-afternoon household demand.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: SITE.name,
+    url: SITE.url,
+    logo: `${SITE.url}/brand-icon-512.png`,
+    email: SITE.email,
+    description: SITE.description,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: SITE.name,
+    url: `${SITE.url}/`,
+    inLanguage: ['en', 'de', 'fr', 'ja'],
+    description: SITE.description,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      {
+        '@type': 'ListItem',
+        position: 1,
+        name: 'Home',
+        item: `${SITE.url}/`,
+      },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: 'WattReturn Balcony Solar & Battery Payback Calculator',
+    url: `${SITE.url}/`,
+    applicationCategory: 'UtilitiesApplication',
+    operatingSystem: 'Any',
+    inLanguage: ['en', 'de', 'fr', 'ja'],
+    isAccessibleForFree: true,
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'USD',
+    },
+    description: ui.pageDesc,
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: homeFaq.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: item.a,
+      },
+    })),
+  },
+];
+
+function getMarketPriceDisplay(kit: (typeof HARDWARE_KITS)[number]): string {
+  if (kit.slug === 'jackery') return `${kit.priceUsd} / ¥139,800+`;
+  if (kit.slug === 'bluetti') return kit.priceUsd;
+  return kit.priceEur;
+}
+
+const embedCode = `<iframe src="https://wattreturn.com/?embed=1&city=berlin&system=balcony2000_bat32" width="100%" height="920" style="border:1px solid rgba(14,79,60,0.14);border-radius:20px;" loading="lazy" title="WattReturn Solar Payback Calculator"></iframe>`;
+---
+
+<BaseLayout
+  title={ui.pageTitle}
+  description={ui.pageDesc}
+  lang="en"
+  hreflangLinks={hreflangLinks}
+  jsonLd={jsonLd}
+  hideNextSteps={true}
+>
+  <!-- Compact Editorial Consumer Hero (Methodology front-loaded in first 3 lines) -->
+  <section class="embed-hide mx-auto max-w-[1200px] px-4 sm:px-7 pt-5 sm:pt-7 pb-4 sm:pb-5" data-track-sec="hero">
+    <div class="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3 lg:gap-8">
+      <div class="max-w-2xl">
+        <h1 class="font-display text-[1.75rem] sm:text-[2.35rem] font-extrabold leading-[1.08] tracking-[-0.035em]" style="color:#0E4F3C;">
+          See when your balcony solar <span class="wr-hl">actually pays back.</span>
+        </h1>
+        <p class="mt-2 text-[0.88rem] sm:text-[0.95rem] leading-relaxed" style="color:#48635A;">
+          Built on <strong>EU JRC PVGIS 5.3</strong> 32-city sun curves, <strong>HTW Berlin self-consumption curves</strong>, real <strong>800W AC inverter clipping</strong>, and <strong>88% LFP round-trip efficiency</strong>. Zero sales calls; instant browser math.
+        </p>
+      </div>
+      <div class="hidden sm:flex flex-col items-start lg:items-end gap-1.5 text-xs shrink-0" style="color:#708A81;">
+        <span class="inline-flex items-center gap-2 rounded-full px-3 py-1 font-semibold" style="background:#F2F7F5;color:#0E4F3C;">
+          <span class="h-2 w-2 rounded-full" style="background:#7BD448;"></span>
+          32 Cities · 5 Currencies · Battery vs Bare Check
+        </span>
+        <span>Free 10-year CSV &amp; printable cashflow ledger</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Flagship Interactive Simulator (First Fold) -->
+  <SolarPaybackApp locale="en" initialCity="berlin" initialSystem="balcony2000_bat32" initialOrient="south" />
+
+  <!-- Regional Blue-Ocean Hubs Strip -->
+  <section class="embed-hide mx-auto max-w-[1200px] px-4 sm:px-7 py-6">
+    <div class="rounded-[24px] p-5 sm:p-6 border" style="background:#F2F7F5;border-color:rgba(14,79,60,0.09);">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+        <h2 class="font-display text-lg font-extrabold tracking-[-0.02em]" style="color:#0E4F3C;">
+          Localized Country Simulators (Native Tariffs &amp; Plug-In Rules)
+        </h2>
+        <span class="font-mono text-xs font-semibold" style="color:#708A81;">DE · FR · JA</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+        <a
+          href="/de/"
+          hreflang="de"
+          class="group rounded-[18px] bg-white p-4 border transition-all hover:-translate-y-0.5"
+          style="border-color:rgba(14,79,60,0.1);box-shadow:0 4px 14px -8px rgba(14,79,60,0.1);"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-full" style="background:#E9F9DF;color:#0E4F3C;">DE / AT / CH</span>
+            <span class="text-xs font-bold group-hover:translate-x-0.5 transition-transform" style="color:#0E4F3C;">Öffnen →</span>
+          </div>
+          <div class="mt-2 font-display text-base font-bold" style="color:#0D2920;">
+            Deutsch: Balkonkraftwerk 800W + Speicher
+          </div>
+          <p class="mt-1 text-xs leading-relaxed" style="color:#48635A;">
+            Solarpaket I MaStR (800W WR / 2.000Wp), Berlin bis München, Wien &amp; Zürich (600W ESTI) inkl. ehrlichem Speicher-Check.
+          </p>
+        </a>
+
+        <a
+          href="/fr/"
+          hreflang="fr"
+          class="group rounded-[18px] bg-white p-4 border transition-all hover:-translate-y-0.5"
+          style="border-color:rgba(14,79,60,0.1);box-shadow:0 4px 14px -8px rgba(14,79,60,0.1);"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-full" style="background:#E9F9DF;color:#0E4F3C;">FRANCE · EDF</span>
+            <span class="text-xs font-bold group-hover:translate-x-0.5 transition-transform" style="color:#0E4F3C;">Ouvrir →</span>
+          </div>
+          <div class="mt-2 font-display text-base font-bold" style="color:#0D2920;">
+            Français : Kit Solaire Plug &amp; Play EDF
+          </div>
+          <p class="mt-1 text-xs leading-relaxed" style="color:#48635A;">
+            Tarif Bleu EDF (~0,25 €/kWh), déclaration Enedis CACSI, Paris, Lyon, Marseille &amp; rentabilité batterie.
+          </p>
+        </a>
+
+        <a
+          href="/ja/"
+          hreflang="ja"
+          class="group rounded-[18px] bg-white p-4 border transition-all hover:-translate-y-0.5"
+          style="border-color:rgba(14,79,60,0.1);box-shadow:0 4px 14px -8px rgba(14,79,60,0.1);"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-full" style="background:#E9F9DF;color:#0E4F3C;">日本 · JPY</span>
+            <span class="text-xs font-bold group-hover:translate-x-0.5 transition-transform" style="color:#0E4F3C;">開く →</span>
+          </div>
+          <div class="mt-2 font-display text-base font-bold" style="color:#0D2920;">
+            日本語：ポータブル電源・太陽光 節電シミュレーター
+          </div>
+          <p class="mt-1 text-xs leading-relaxed" style="color:#48635A;">
+            東京・大阪・名古屋・福岡・札幌の電気代単価でオフグリッド節電と防災コスパを正直に試算。
+          </p>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Winner-First Top 2026 Hardware Kits -->
+  <section class="embed-hide mx-auto max-w-[1200px] px-4 sm:px-7 py-8" data-track-sec="kits">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
+      <div>
+        <span class="font-mono text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full" style="background:#E9F9DF;color:#0E4F3C;">
+          Winner-First 2026 Hardware Benchmarks
+        </span>
+        <h2 class="mt-2 font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.025em]" style="color:#0E4F3C;">
+          {ui.kitsHeading}
+        </h2>
+        <p class="mt-1 text-sm max-w-2xl" style="color:#48635A;">
+          {ui.kitsSub}
+        </p>
+      </div>
+      <a href="/compare/" class="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold shrink-0" style="background:#F2F7F5;color:#0E4F3C;">
+        All Head-to-Head Tests →
+      </a>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {HARDWARE_KITS.map((kit, idx) => (
+        <article
+          class="flex flex-col justify-between rounded-[22px] bg-white p-5 border transition-all hover:-translate-y-0.5"
+          style={
+            idx === 0
+              ? 'border-color:#0E4F3C;box-shadow:0 14px 32px -16px rgba(14,79,60,0.22);'
+              : 'border-color:rgba(14,79,60,0.12);box-shadow:0 8px 24px -14px rgba(14,79,60,0.09);'
+          }
+        >
+          <div class="space-y-3.5">
+            <div class="flex items-start justify-between gap-2">
+              <span
+                class="rounded-full px-2.5 py-1 text-[11px] font-extrabold"
+                style={idx === 0 ? 'background:#0E4F3C;color:#9FE870;' : 'background:#E9F9DF;color:#0E4F3C;'}
+              >
+                {kit.badge}
+              </span>
+              <span class="font-mono text-xs font-bold" style="color:#0E4F3C;">
+                {getMarketPriceDisplay(kit)}
+              </span>
+            </div>
+
+            <div>
+              <h3 class="font-display text-lg font-extrabold tracking-[-0.02em]" style="color:#0D2920;">
+                {kit.brand} <span class="font-semibold" style="color:#48635A;">{kit.flagshipModel}</span>
+              </h3>
+              <p class="mt-1 text-xs leading-relaxed" style="color:#48635A;">
+                {kit.summary}
+              </p>
+            </div>
+
+            <dl class="grid grid-cols-2 gap-2 rounded-2xl p-3 text-xs" style="background:#F2F7F5;">
+              <div>
+                <dt class="text-[10px] font-semibold uppercase" style="color:#708A81;">Max Solar / MPPT</dt>
+                <dd class="font-mono font-bold" style="color:#0D2920;">{kit.maxSolarInputW}W · {kit.mpptCount} MPPT</dd>
+              </div>
+              <div>
+                <dt class="text-[10px] font-semibold uppercase" style="color:#708A81;">Battery Capacity</dt>
+                <dd class="font-mono font-bold" style="color:#0D2920;">{kit.baseBatteryKwh}–{kit.maxBatteryKwh} kWh</dd>
+              </div>
+              <div>
+                <dt class="text-[10px] font-semibold uppercase" style="color:#708A81;">AC Output / IP</dt>
+                <dd class="font-mono font-bold" style="color:#0D2920;">{kit.acOutputW}W · {kit.ipRating}</dd>
+              </div>
+              <div>
+                <dt class="text-[10px] font-semibold uppercase" style="color:#708A81;">Warranty</dt>
+                <dd class="font-mono font-bold" style="color:#0D2920;">{kit.warrantyYears} Years</dd>
+              </div>
+              <div class="col-span-2 pt-1 border-t" style="border-color:rgba(14,79,60,0.08);">
+                <dt class="text-[10px] font-semibold uppercase" style="color:#708A81;">Smart Meter / Control</dt>
+                <dd class="font-semibold" style="color:#0D2920;">{kit.smartMeterSupport}</dd>
+              </div>
+            </dl>
+
+            <div class="rounded-xl p-2.5 text-[11px] leading-relaxed" style="background:#FFF7ED;color:#9A3412;border:1px solid rgba(154,52,18,0.12);">
+              <strong>Who should skip:</strong> {kit.whoShouldSkip}
+            </div>
+          </div>
+
+          <div class="mt-4 pt-3 border-t flex items-center justify-between gap-2" style="border-color:rgba(14,79,60,0.08);">
+            <span class="text-[11px] font-semibold" style="color:#708A81;">Best for: {kit.bestFor}</span>
+            <a
+              href={`/api/go?p=${kit.slug}&pos=home_kits`}
+              target="_blank"
+              rel="sponsored nofollow noopener"
+              class="ui-btn-primary px-4 py-2 text-xs whitespace-nowrap"
+            >
+              Check {kit.brand} →
+            </a>
+          </div>
+        </article>
+      ))}
+
+      <!-- 6th Card: Bare 880Wp No-Battery Baseline (Completes Symmetric 3x2 Grid) -->
+      <article
+        class="flex flex-col justify-between rounded-[22px] p-5 border transition-all hover:-translate-y-0.5"
+        style="background:#F2F7F5;border-color:rgba(14,79,60,0.22);box-shadow:0 8px 24px -14px rgba(14,79,60,0.12);"
+      >
+        <div class="space-y-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <span
+              class="rounded-full px-2.5 py-1 text-[11px] font-extrabold"
+              style="background:#0E4F3C;color:#9FE870;"
+            >
+              Fastest Payback Baseline
+            </span>
+            <span class="font-mono text-xs font-bold" style="color:#0E4F3C;">
+              €390 – €490
+            </span>
+          </div>
+
+          <div>
+            <h3 class="font-display text-lg font-extrabold tracking-[-0.02em]" style="color:#0D2920;">
+              Bare 880Wp Starter Kit <span class="font-semibold" style="color:#48635A;">(No-Battery Baseline)</span>
+            </h3>
+            <p class="mt-1 text-xs leading-relaxed" style="color:#48635A;">
+              Two 440Wp bifacial glass-glass panels plus an 800W microinverter and Schuko lead. Zero battery wear, zero smart-meter installation, and 2.0 to 3.2 year payback across Germany and Spain.
+            </p>
+          </div>
+
+          <dl class="grid grid-cols-2 gap-2 rounded-2xl p-3 text-xs bg-white">
+            <div>
+              <dt class="text-[10px] font-semibold uppercase" style="color:#708A81;">Max Solar / MPPT</dt>
+              <dd class="font-mono font-bold" style="color:#0D2920;">880Wp · 2 MPPT</dd>
+            </div>
+            <div>
+              <dt class="text-[10px] font-semibold uppercase" style="color:#708A81;">Battery Capacity</dt>
+              <dd class="font-mono font-bold" style="color:#0D2920;">0 kWh (Zero Wear)</dd>
+            </div>
+            <div>
+              <dt class="text-[10px] font-semibold uppercase" style="color:#708A81;">AC Output / IP</dt>
+              <dd class="font-mono font-bold" style="color:#0D2920;">800W · IP67</dd>
+            </div>
+            <div>
+              <dt class="text-[10px] font-semibold uppercase" style="color:#708A81;">Payback Speed</dt>
+              <dd class="font-mono font-bold" style="color:#0E4F3C;">2.0–3.2 Years</dd>
+            </div>
+            <div class="col-span-2 pt-1 border-t" style="border-color:rgba(14,79,60,0.08);">
+              <dt class="text-[10px] font-semibold uppercase" style="color:#708A81;">Smart Meter / Control</dt>
+              <dd class="font-semibold" style="color:#0D2920;">None needed (direct plug &amp; play baseline)</dd>
+            </div>
+          </dl>
+
+          <div class="rounded-xl p-2.5 text-[11px] leading-relaxed" style="background:#FFFFFF;color:#0E4F3C;border:1px solid rgba(14,79,60,0.14);">
+            <strong>Who should skip:</strong> Skip if you have space for 4 panels (2,000Wp), pay over €0.34/kWh, and leave home all day with evening cooking/EV loads.
+          </div>
+        </div>
+
+        <div class="mt-4 pt-3 border-t flex items-center justify-between gap-2" style="border-color:rgba(14,79,60,0.1);">
+          <a href="/resources/battery-vs-no-battery-800w-payback/" class="text-[11px] font-bold hover:underline" style="color:#0E4F3C;">
+            Read bare math →
+          </a>
+          <a
+            href="/?system=balcony800#calculator"
+            class="ui-btn-forest px-4 py-2 text-xs whitespace-nowrap"
+          >
+            Test Bare 880Wp →
+          </a>
+        </div>
+      </article>
+    </div>
+
+    <p class="mt-4 text-[11px] leading-relaxed" style="color:#708A81;">
+      {ui.ftcDisclosure}
+    </p>
+  </section>
+
+  <!-- Concise Methodology & Data Sources (Authoritative Benchmarks) -->
+  <section class="embed-hide mx-auto max-w-[1200px] px-4 sm:px-7 py-4">
+    <div class="rounded-[22px] bg-white p-5 sm:p-6 border" style="border-color:rgba(14,79,60,0.11);">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
+        <h2 class="font-display text-lg font-extrabold tracking-[-0.02em]" style="color:#0E4F3C;">
+          How the 2026 Physics &amp; Cashflow Model Works
+        </h2>
+        <a href="/about/" class="text-xs font-bold hover:underline" style="color:#0E4F3C;">Full methodology →</a>
+      </div>
+      <ul class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2 text-xs leading-relaxed list-disc pl-4" style="color:#48635A;">
+        <li>
+          <strong>Irradiance Baseline (EU JRC PVGIS 5.3):</strong> Uses 12-month horizontal and tilted solar yield curves across 32 cities in Germany, Austria, Switzerland, France, Japan, Spain, the UK, and the US, plus user-selectable balcony shading (-15% / -30%).
+        </li>
+        <li>
+          <strong>Self-Consumption (HTW Berlin curve):</strong> Models direct daytime offset by array size (880Wp to 6kWp) and orientation, then applies 88% LiFePO4 round-trip efficiency and 0.85%/yr battery + panel aging on storage kits.
+        </li>
+        <li>
+          <strong>Inverter Clipping &amp; Regional Rules:</strong> Applies DC/AC clipping above a 1.15 ratio under Germany’s <strong>Solarpaket I MaStR</strong> 800W AC / 2,000Wp DC limit, Switzerland’s 600W ESTI socket cap, and France’s <strong>Enedis CACSI</strong> zero-export framework.
+        </li>
+        <li>
+          <strong>Isolated Marginal Battery ROI:</strong> Separates extra battery cost and extra rescued kWh from bare panel payback so marketing bundles never hide a 9-year battery add-on inside a 4-year combined average.
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- Honest "When to Walk Away" Section (Concrete Numeric Triggers, Zero Hedging) -->
+  <section class="embed-hide mx-auto max-w-[1200px] px-4 sm:px-7 py-6" data-track-sec="walkaway">
+    <div class="rounded-[26px] p-6 sm:p-8 border" style="background:#0E4F3C;color:#FFFFFF;border-color:#09382A;">
+      <div class="max-w-3xl mb-5">
+        <span class="inline-block rounded-full px-3 py-1 font-mono text-[11px] font-bold" style="background:rgba(159,232,112,0.18);color:#9FE870;">
+          4 CASES WHERE STORAGE LOSES MONEY
+        </span>
+        <h2 class="mt-2 font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.025em] text-white">
+          {ui.walkAwayHeading}
+        </h2>
+        <p class="mt-1.5 text-sm leading-relaxed" style="color:rgba(255,255,255,0.8);">
+          Most solar ads hide marginal battery payback inside combined averages. Walk away from buying storage, or skip balcony solar altogether, whenever any of these four hard thresholds apply:
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="rounded-[18px] p-4" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);">
+          <div class="font-mono text-lg font-extrabold" style="color:#9FE870;">&lt; €0.24 / kWh</div>
+          <h3 class="mt-1 font-display text-sm font-bold text-white">Skip Battery on Cheap Grids</h3>
+          <p class="mt-1.5 text-xs leading-relaxed" style="color:rgba(255,255,255,0.78);">
+            In northern France (€0.25/kWh), Texas ($0.16/kWh), or Utah ($0.14/kWh), a €900 LFP battery takes 8.5–13+ years to recover its marginal cost. Buy a bare €430 panel kit instead.
+          </p>
+        </div>
+
+        <div class="rounded-[18px] p-4" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);">
+          <div class="font-mono text-lg font-extrabold" style="color:#9FE870;">&le; 880Wp (2 Panels)</div>
+          <h3 class="mt-1 font-display text-sm font-bold text-white">Never Pair 2 Panels with 3 kWh</h3>
+          <p class="mt-1.5 text-xs leading-relaxed" style="color:rgba(255,255,255,0.78);">
+            Two 440Wp panels rarely produce enough surplus beyond daytime fridge/router baseload to cycle a 3.2 kWh battery. Storage only earns its keep at ≥1,600Wp (4 panels).
+          </p>
+        </div>
+
+        <div class="rounded-[18px] p-4" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);">
+          <div class="font-mono text-lg font-extrabold" style="color:#9FE870;">&gt; 70% Daytime Use</div>
+          <h3 class="mt-1 font-display text-sm font-bold text-white">Work-From-Home Needs No Battery</h3>
+          <p class="mt-1.5 text-xs leading-relaxed" style="color:rgba(255,255,255,0.78);">
+            If home-office PCs, monitors, and midday laundry already absorb 250W–400W all afternoon, bare panels break even 3 full years faster with zero LFP cycling loss.
+          </p>
+        </div>
+
+        <div class="rounded-[18px] p-4" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);">
+          <div class="font-mono text-lg font-extrabold" style="color:#9FE870;">&lt; 600 kWh / kWp</div>
+          <h3 class="mt-1 font-display text-sm font-bold text-white">Walk Away on North / Shaded Balconies</h3>
+          <p class="mt-1.5 text-xs leading-relaxed" style="color:rgba(255,255,255,0.78);">
+            Direct North balconies or units shaded by opposing buildings for 5+ hours per day lose 45–60% of PVGIS yield. Keep your cash until you move to an unshaded South/East/West exposure.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Popular City Payback Benchmarks (Top 12 Cities) -->
+  <section class="embed-hide mx-auto max-w-[1200px] px-4 sm:px-7 py-8">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-5">
+      <div>
+        <h2 class="font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.025em]" style="color:#0E4F3C;">
+          2026 City Solar Payback Benchmarks
+        </h2>
+        <p class="mt-1 text-sm" style="color:#48635A;">
+          Pre-computed South 30° baseline across Europe, Japan, and North America. Click any city to inspect local legal rules and 12-month yield.
+        </p>
+      </div>
+      <a href="/cities/" class="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold shrink-0" style="background:#F2F7F5;color:#0E4F3C;">
+        Browse All 32 Cities →
+      </a>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {cityBenchmarks.map(({ city, bare, bat }) => (
+        <a
+          href={`/cities/${city.slug}/`}
+          class="group rounded-[18px] bg-white p-4 border transition-all hover:-translate-y-0.5"
+          style="border-color:rgba(14,79,60,0.11);box-shadow:0 6px 20px -12px rgba(14,79,60,0.1);"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-display text-base font-extrabold" style="color:#0D2920;">
+              {city.name}
+            </span>
+            <span class="font-mono text-[11px] font-bold px-2 py-0.5 rounded-full" style="background:#F2F7F5;color:#0E4F3C;">
+              {city.countryCode} · {city.yieldPerKwp}
+            </span>
+          </div>
+          <div class="mt-1 font-mono text-xs" style="color:#708A81;">
+            Tariff: {formatTariff(city.defaultTariff, city.currency)}
+          </div>
+          <div class="mt-3 pt-2.5 border-t grid grid-cols-2 gap-2 text-xs" style="border-color:rgba(14,79,60,0.08);">
+            <div>
+              <div class="text-[10px] font-semibold" style="color:#708A81;">
+                {city.countryCode === 'JP' ? 'Portable 1kWh' : '880Wp Bare'}
+              </div>
+              <div class="font-mono font-bold" style="color:#0E4F3C;">{bare.paybackYears.toFixed(1)} yrs</div>
+            </div>
+            <div>
+              <div class="text-[10px] font-semibold" style="color:#708A81;">
+                {city.countryCode === 'JP' ? 'Yr-1 Savings' : '2kWp + 3.2kWh'}
+              </div>
+              <div class="font-mono font-bold" style="color:#0D2920;">
+                {city.countryCode === 'JP'
+                  ? formatMoney(Math.round(bare.year1SavingsLocal), city.currency)
+                  : `${bat.paybackYears.toFixed(1)} yrs`}
+              </div>
+            </div>
+          </div>
+        </a>
+      ))}
+    </div>
+  </section>
+
+  <!-- Head-to-Head Comparisons & Technical Guides -->
+  <section class="embed-hide mx-auto max-w-[1200px] px-4 sm:px-7 py-6">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Comparisons -->
+      <div class="rounded-[24px] p-6 border" style="background:#F2F7F5;border-color:rgba(14,79,60,0.09);">
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <h2 class="font-display text-xl font-extrabold" style="color:#0E4F3C;">Head-to-Head Kit Comparisons</h2>
+          <a href="/compare/" class="text-xs font-bold hover:underline" style="color:#0E4F3C;">All 6 →</a>
+        </div>
+        <div class="space-y-2.5">
+          {COMPARE_PAGES.map((cmp) => (
+            <a
+              href={`/compare/${cmp.slug}/`}
+              class="block rounded-2xl bg-white p-3.5 border transition-colors hover:border-[#0E4F3C]"
+              style="border-color:rgba(14,79,60,0.1);"
+            >
+              <div class="font-display text-sm font-bold" style="color:#0D2920;">{cmp.title}</div>
+              <p class="mt-0.5 text-xs line-clamp-2" style="color:#48635A;">{cmp.winnerHeadline}</p>
+            </a>
+          ))}
+        </div>
+      </div>
+
+      <!-- Technical Guides -->
+      <div class="rounded-[24px] p-6 border" style="background:#F2F7F5;border-color:rgba(14,79,60,0.09);">
+        <div class="flex items-center justify-between gap-2 mb-4">
+          <h2 class="font-display text-xl font-extrabold" style="color:#0E4F3C;">2026 Technical Guides</h2>
+          <a href="/resources/" class="text-xs font-bold hover:underline" style="color:#0E4F3C;">All {GUIDES.length} →</a>
+        </div>
+        <div class="space-y-2.5">
+          {GUIDES.slice(0, 6).map((g) => (
+            <a
+              href={`/resources/${g.slug}/`}
+              class="block rounded-2xl bg-white p-3.5 border transition-colors hover:border-[#0E4F3C]"
+              style="border-color:rgba(14,79,60,0.1);"
+            >
+              <div class="flex items-center gap-2 mb-0.5">
+                <span class="font-mono text-[10px] font-bold uppercase px-2 py-0.5 rounded-full" style="background:#E9F9DF;color:#0E4F3C;">
+                  {g.category}
+                </span>
+                <span class="font-mono text-[10px]" style="color:#708A81;">{g.readMinutes} min read</span>
+              </div>
+              <div class="font-display text-sm font-bold" style="color:#0D2920;">{g.title}</div>
+            </a>
+          ))}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ & Embeddable Widget Snippet -->
+  <section class="embed-hide mx-auto max-w-[1200px] px-4 sm:px-7 pt-4 pb-12 space-y-6">
+    <div class="rounded-[24px] bg-white p-6 border" style="border-color:rgba(14,79,60,0.11);">
+      <h2 class="font-display text-xl font-extrabold mb-4" style="color:#0E4F3C;">Frequently Asked Questions</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {homeFaq.map((item) => (
+          <div class="rounded-2xl p-4" style="background:#F2F7F5;">
+            <h3 class="font-display text-sm font-bold" style="color:#0D2920;">{item.q}</h3>
+            <p class="mt-1.5 text-xs leading-relaxed" style="color:#48635A;">{item.a}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+
+    <div class="rounded-[24px] p-5 sm:p-6 border flex flex-col lg:flex-row lg:items-start justify-between gap-5" style="background:#F2F7F5;border-color:rgba(14,79,60,0.1);">
+      <div class="max-w-lg space-y-3">
+        <div>
+          <div class="font-mono text-[11px] font-bold uppercase" style="color:#16664E;">Free Multilingual Embed Widget (`?embed=1`)</div>
+          <h2 class="mt-1 font-display text-lg font-extrabold" style="color:#0E4F3C;">
+            Embed WattReturn on your solar blog or community guide
+          </h2>
+          <p class="mt-1 text-xs leading-relaxed" style="color:#48635A;">
+            Pick a language and default city to generate a clean responsive iframe. Supports `?city=`, `?system=`, `?orient=`, `?shade=`, and `?subsidy=` with zero trackers or login walls.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label for="wr-embed-lang" class="block text-[11px] font-bold mb-1" style="color:#0E4F3C;">Language</label>
+            <select
+              id="wr-embed-lang"
+              name="embed_lang"
+              class="w-full rounded-xl bg-white px-3 py-2 text-xs font-semibold border"
+              style="border-color:rgba(14,79,60,0.16);color:#0D2920;"
+            >
+              <option value="en" selected>English (EN)</option>
+              <option value="de">Deutsch (DE)</option>
+              <option value="fr">Français (FR)</option>
+              <option value="ja">日本語 (JA)</option>
+            </select>
+          </div>
+          <div>
+            <label for="wr-embed-city" class="block text-[11px] font-bold mb-1" style="color:#0E4F3C;">Default City</label>
+            <select
+              id="wr-embed-city"
+              name="embed_city"
+              class="w-full rounded-xl bg-white px-3 py-2 text-xs font-semibold border"
+              style="border-color:rgba(14,79,60,0.16);color:#0D2920;"
+            >
+              <option value="berlin" selected>Berlin (DE)</option>
+              <option value="munich">Munich (DE)</option>
+              <option value="paris">Paris (FR)</option>
+              <option value="tokyo">Tokyo (JP)</option>
+              <option value="los-angeles">Los Angeles (US)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="flex-1 max-w-xl space-y-2">
+        <pre
+          id="wr-embed-code"
+          class="overflow-x-auto rounded-xl bg-white p-3 font-mono text-[11px] border select-all"
+          style="border-color:rgba(14,79,60,0.14);color:#0D2920;"
+        >{embedCode}</pre>
+        <div class="flex items-center justify-between gap-2">
+          <span id="wr-embed-feedback" class="text-xs font-semibold" style="color:#16664E;"></span>
+          <button type="button" id="wr-copy-embed-btn" class="ui-btn-forest px-4 py-1.5 text-xs cursor-pointer">
+            Copy Embed Snippet
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<script is:inline>
+  (function () {
+    var btn = document.getElementById('wr-copy-embed-btn');
+    var pre = document.getElementById('wr-embed-code');
+    var fb = document.getElementById('wr-embed-feedback');
+    var langSel = document.getElementById('wr-embed-lang');
+    var citySel = document.getElementById('wr-embed-city');
+    if (!btn || !pre) return;
+
+    var LANG_PATHS = { en: '/', de: '/de/', fr: '/fr/', ja: '/ja/' };
+    var CITY_SYSTEMS = {
+      berlin: 'balcony2000_bat32',
+      munich: 'balcony2000_bat32',
+      paris: 'balcony800',
+      tokyo: 'portable1000',
+      'los-angeles': 'portable1000'
+    };
+
+    function updateEmbedSnippet() {
+      var lang = langSel ? langSel.value : 'en';
+      var city = citySel ? citySel.value : 'berlin';
+      var basePath = LANG_PATHS[lang] || '/';
+      var sys = CITY_SYSTEMS[city] || 'balcony2000_bat32';
+      var src = 'https://wattreturn.com' + basePath + '?embed=1&city=' + encodeURIComponent(city) + '&system=' + encodeURIComponent(sys);
+      pre.textContent = '<iframe src="' + src + '" width="100%" height="920" style="border:1px solid rgba(14,79,60,0.14);border-radius:20px;" loading="lazy" title="WattReturn Solar Payback Calculator"></iframe>';
+    }
+
+    if (langSel) langSel.addEventListener('change', updateEmbedSnippet);
+    if (citySel) citySel.addEventListener('change', updateEmbedSnippet);
+
+    function safeCopyText(text) {
+      return new Promise(function (resolve) {
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).then(function () { resolve(true); }, function () { resolve(fallbackCopy(text)); });
+            return;
+          }
+        } catch (e) {}
+        resolve(fallbackCopy(text));
+      });
+    }
+
+    function fallbackCopy(text) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    btn.addEventListener('click', function () {
+      safeCopyText(pre.textContent || '').then(function () {
+        if (fb) {
+          fb.textContent = 'Embed HTML copied!';
+          setTimeout(function () { fb.textContent = ''; }, 2400);
+        }
+      });
+    });
+  })();
+</script>
+
+<style>
+  .wr-hl {
+    display: inline-block;
+    position: relative;
+    z-index: 1;
+  }
+
+  .wr-hl::after {
+    content: '';
+    position: absolute;
+    left: -2px;
+    right: -2px;
+    bottom: 2px;
+    height: 9px;
+    background: #9FE870;
+    border-radius: 5px;
+    z-index: -1;
+    opacity: 0.72;
+  }
+</style>

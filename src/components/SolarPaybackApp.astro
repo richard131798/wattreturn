@@ -1,0 +1,5285 @@
+---
+import {
+  BRAND_ROI_MODELS,
+  CITIES,
+  CITY_BY_SLUG,
+  CURRENCIES,
+  LOCALE_UI,
+  MONTHS_META,
+  ORIENTATIONS,
+  PERSONA_PRESETS,
+  SEASON_CURVES,
+  SYSTEMS,
+  SYSTEM_LIST,
+  computeSolarPayback,
+  getRegionalAffiliateSlug,
+  type BrandRoiBenchmark,
+  type CurrencyCode,
+  type Locale,
+  type OrientationKey,
+  type SystemKey,
+} from '../data/solar-data';
+
+export interface Props {
+  locale: Locale;
+  initialCity?: string;
+  initialSystem?: SystemKey;
+  initialOrient?: OrientationKey;
+}
+
+const {
+  locale = 'en',
+  initialCity,
+  initialSystem,
+  initialOrient = 'south',
+} = Astro.props;
+
+const ui = LOCALE_UI[locale] || LOCALE_UI.en;
+const cityKey = initialCity && CITY_BY_SLUG[initialCity] ? initialCity : ui.defaultCity;
+const sysKey: SystemKey = initialSystem && SYSTEMS[initialSystem] ? initialSystem : ui.defaultSystem;
+const orientKey: OrientationKey = ORIENTATIONS[initialOrient] ? initialOrient : 'south';
+
+const initCityObj = CITY_BY_SLUG[cityKey] || CITY_BY_SLUG.berlin;
+const initResult = computeSolarPayback({
+  citySlug: initCityObj.slug,
+  systemKey: sysKey,
+  orientation: orientKey,
+  currency: initCityObj.currency,
+  daytimeUsagePct: 58,
+  inflationOn: true,
+});
+
+const QUICK_CITY_SLUGS: Record<Locale, string[]> = {
+  en: ['berlin', 'munich', 'los-angeles', 'london', 'madrid'],
+  de: ['berlin', 'munich', 'hamburg', 'cologne', 'vienna', 'zurich'],
+  fr: ['paris', 'lyon', 'marseille', 'toulouse', 'lille'],
+  ja: ['tokyo', 'osaka', 'nagoya', 'fukuoka', 'sapporo'],
+};
+
+const quickCities = (QUICK_CITY_SLUGS[locale] || QUICK_CITY_SLUGS.en)
+  .map((slug) => CITY_BY_SLUG[slug])
+  .filter(Boolean);
+
+const presets = PERSONA_PRESETS[locale] || PERSONA_PRESETS.en;
+
+const CITY_GROUPS: { label: Record<Locale, string>; codes: string[] }[] = [
+  { label: { en: 'Germany (DACH)', de: 'Deutschland', fr: 'Allemagne', ja: 'ドイツ' }, codes: ['DE'] },
+  { label: { en: 'Austria & Switzerland', de: 'Österreich & Schweiz', fr: 'Autriche & Suisse', ja: 'オーストリア・スイス' }, codes: ['AT', 'CH'] },
+  { label: { en: 'France', de: 'Frankreich', fr: 'France', ja: 'フランス' }, codes: ['FR'] },
+  { label: { en: 'Japan', de: 'Japan', fr: 'Japon', ja: '日本' }, codes: ['JP'] },
+  { label: { en: 'United States, UK & Spain', de: 'USA, UK & Spanien', fr: 'États-Unis, UK & Espagne', ja: 'アメリカ・イギリス・スペイン' }, codes: ['US', 'UK', 'ES'] },
+];
+
+const EXTRA_I18N: Record<
+  Locale,
+  {
+    customQuoteBtn: string;
+    customQuotePlaceholder: string;
+    customQuoteReset: string;
+    gridRetailPrice: string;
+    yieldSuffix: string;
+    selfUseLabel: string;
+    clippingLabel: string;
+    legalLabel: string;
+    treesLabel: string;
+    badgeWorth: string;
+    badgeBorderline: string;
+    badgeSkip: string;
+    badgeNoBat: string;
+    extraCost: string;
+    extraSavings: string;
+    marginalPayback: string;
+    barePayback: string;
+    tenYrDelta: string;
+    compareBareBtn: string;
+    compareBatBtn: string;
+    copiedMsg: string;
+    csvDownloadedMsg: string;
+    agingNote: string;
+    agingNoteBat: string;
+    yrShort: string;
+    perYr: string;
+    perYrCompact: string;
+    kwhPerYrUnit: string;
+    presetsLabel: string;
+    shadingLabel: string;
+    subsidyLabel: string;
+    shareLinkBtn: string;
+    savePngBtn: string;
+    linkCopiedMsg: string;
+    pngSavedMsg: string;
+    partnerTag: string;
+    recLabelBat: string;
+    recLabelBare: string;
+    compareLinkLabel: string;
+    bareCallout: string;
+    mathSummary: string;
+    mathGrossLabel: string;
+    mathNetLabel: string;
+    mathCreditLabel: string;
+    mathUpfrontLabel: string;
+    mathSelfUseWord: string;
+    mathRebateWord: string;
+    mathAgingWord: string;
+    mathFlatTariff: string;
+    roiHeading: string;
+    roiSub: string;
+    roiColKit: string;
+    roiColPrice: string;
+    roiColPayback: string;
+    roiColNet: string;
+    roiLoadBareBtn: string;
+    roiCheckBtn: string;
+    pngSubtitle: string;
+    pngCo2Unit: string;
+    pngSpecLine: string;
+    pngDomain: string;
+    mdHeading: string;
+    mdColMetric: string;
+    mdColValue: string;
+    mdCity: string;
+    mdKit: string;
+    mdTariff: string;
+    mdShadeRebate: string;
+    mdPayback: string;
+    mdAnnualSavings: string;
+    mdTenYrNet: string;
+    mdVerdict: string;
+    mdLinkLabel: string;
+    alertLabel: string;
+    alertPlaceholder: string;
+    alertBtn: string;
+    alertSending: string;
+    alertSaved: string;
+    alertError: string;
+  }
+> = {
+  en: {
+    customQuoteBtn: 'Custom price',
+    customQuotePlaceholder: 'Your quote',
+    customQuoteReset: 'Reset',
+    gridRetailPrice: 'Grid retail tariff',
+    yieldSuffix: 'yield',
+    selfUseLabel: 'Effective self-use',
+    clippingLabel: '800W clipping',
+    legalLabel: 'Local rule',
+    treesLabel: 'trees',
+    badgeWorth: 'Worth It',
+    badgeBorderline: 'Borderline',
+    badgeSkip: 'Walk Away / Skip Battery',
+    badgeNoBat: 'Fastest Payback Baseline',
+    extraCost: 'Extra battery cost',
+    extraSavings: 'Extra annual savings',
+    marginalPayback: 'Marginal battery payback',
+    barePayback: 'Bare panels payback',
+    tenYrDelta: '10-yr net vs bare',
+    compareBareBtn: 'Switch to bare panels',
+    compareBatBtn: 'Compare with battery',
+    copiedMsg: 'Markdown summary copied',
+    csvDownloadedMsg: '10-year CSV downloaded',
+    agingNote: 'Includes 0.5%/yr panel aging',
+    agingNoteBat: 'Includes 0.85%/yr LFP & panel aging + 88% round-trip',
+    yrShort: 'Yr',
+    perYr: '/ yr',
+    perYrCompact: '/yr',
+    kwhPerYrUnit: 'kWh/yr',
+    presetsLabel: 'Quick Scenarios',
+    shadingLabel: 'Shading Loss',
+    subsidyLabel: 'City Rebate',
+    shareLinkBtn: 'Share Link',
+    savePngBtn: 'Save PNG Card',
+    linkCopiedMsg: 'Shareable link copied!',
+    pngSavedMsg: 'PNG result card saved',
+    partnerTag: 'Partner link · /api/go',
+    recLabelBat: 'Matched Kit',
+    recLabelBare: 'Fastest Bare Payback',
+    compareLinkLabel: 'Compare Kits',
+    bareCallout: 'Fastest payback without battery: compare starter setups or check EcoFlow/Anker 800W kits',
+    mathSummary: 'Show exact math for this result',
+    mathGrossLabel: 'Gross Yield',
+    mathNetLabel: 'AC Clipping & Net',
+    mathCreditLabel: 'Year-1 Bill Credit',
+    mathUpfrontLabel: 'Net Upfront & Aging',
+    mathSelfUseWord: 'self-use',
+    mathRebateWord: 'rebate',
+    mathAgingWord: 'aging',
+    mathFlatTariff: '0% tariff growth',
+    roiHeading: 'Live 2026 Kit ROI Under Your Exact Inputs',
+    roiSub: 'Recalculates every kit live using your active city, angle, tariff, shading, and rebate.',
+    roiColKit: 'Kit',
+    roiColPrice: 'Est. Price',
+    roiColPayback: 'Payback',
+    roiColNet: '10-Yr Net',
+    roiLoadBareBtn: 'Load 880Wp',
+    roiCheckBtn: 'Check Price →',
+    pngSubtitle: '2026 PVGIS SOLAR & BATTERY REPORT',
+    pngCo2Unit: 'CO2 / yr',
+    pngSpecLine: 'PVGIS 5.3 · 800W AC Clipping · 88% LFP RTE · 0.5%/0.85% Aging',
+    pngDomain: 'wattreturn.com',
+    mdHeading: '### WattReturn 2026 Solar & Battery Simulation',
+    mdColMetric: 'Metric',
+    mdColValue: 'Value',
+    mdCity: 'City',
+    mdKit: 'Kit',
+    mdTariff: 'Tariff',
+    mdShadeRebate: 'Shading / Rebate',
+    mdPayback: 'Payback',
+    mdAnnualSavings: 'Annual Savings',
+    mdTenYrNet: '10-Yr Net Return',
+    mdVerdict: 'Battery Verdict',
+    mdLinkLabel: 'Interactive permalink:',
+    alertLabel: 'Email My Saved Calculation Link',
+    alertPlaceholder: 'you@example.com',
+    alertBtn: 'Send Saved Link',
+    alertSending: 'Sending...',
+    alertSaved: 'Sent! Check your inbox for your 1-click reopen link.',
+    alertError: 'Please enter a valid email and try again.',
+  },
+  de: {
+    customQuoteBtn: 'Eigener Preis',
+    customQuotePlaceholder: 'Ihr Angebot',
+    customQuoteReset: 'Reset',
+    gridRetailPrice: 'Aktueller Stromtarif',
+    yieldSuffix: 'Ertrag',
+    selfUseLabel: 'Eff. Eigenverbrauch',
+    clippingLabel: '800W-Abregelung',
+    legalLabel: 'Regel',
+    treesLabel: 'Bäume',
+    badgeWorth: 'Lohnt sich',
+    badgeBorderline: 'Grenzfall',
+    badgeSkip: 'Speicher weglassen',
+    badgeNoBat: 'Schnellste Basis',
+    extraCost: 'Aufpreis Speicher',
+    extraSavings: 'Mehr-Ersparnis/Jahr',
+    marginalPayback: 'Speicher-Amortisation',
+    barePayback: 'Ohne Speicher',
+    tenYrDelta: '10-J.-Plus vs. ohne',
+    compareBareBtn: 'Ohne Speicher testen',
+    compareBatBtn: 'Mit Speicher vergleichen',
+    copiedMsg: 'Markdown-Tabelle kopiert',
+    csvDownloadedMsg: '10-Jahres-CSV heruntergeladen',
+    agingNote: 'Inkl. 0,5 %/Jahr Modulalterung',
+    agingNoteBat: 'Inkl. 0,85 %/Jahr LFP-Alterung + 88 % Wirkungsgrad',
+    yrShort: 'Jahr',
+    perYr: '/ Jahr',
+    perYrCompact: '/Jahr',
+    kwhPerYrUnit: 'kWh/Jahr',
+    presetsLabel: 'Schnell-Szenarien',
+    shadingLabel: 'Verschattung',
+    subsidyLabel: 'Förderbonus',
+    shareLinkBtn: 'Link teilen',
+    savePngBtn: 'PNG-Karte',
+    linkCopiedMsg: 'Link mit Einstellungen kopiert',
+    pngSavedMsg: 'PNG-Ergebniskarte gespeichert',
+    partnerTag: 'Partnerlink · /api/go',
+    recLabelBat: 'Passendes Speicher-Set',
+    recLabelBare: 'Schnellste Basis ohne Akku',
+    compareLinkLabel: 'Speicher-Vergleich',
+    bareCallout: 'Schnellste Amortisation ohne Speicher: 800W-Startersets vergleichen oder EcoFlow/Anker DE prüfen',
+    mathSummary: 'Exakte Berechnungsformel anzeigen',
+    mathGrossLabel: 'Bruttoertrag',
+    mathNetLabel: '800W-Abregelung & Netto',
+    mathCreditLabel: 'Ersparnis Jahr 1',
+    mathUpfrontLabel: 'Nettokosten & Alterung',
+    mathSelfUseWord: 'Eigenverbrauch',
+    mathRebateWord: 'Förderung',
+    mathAgingWord: 'Alterung',
+    mathFlatTariff: '0% Strompreis-Trend',
+    roiHeading: 'Live 2026 Kit-Rendite für Ihre exakten Eingaben',
+    roiSub: 'Berechnet jedes Set live mit Ihrer Stadt, Ausrichtung, Ihrem Strompreis, Schatten und Förderbonus.',
+    roiColKit: 'Set',
+    roiColPrice: 'ca. Preis',
+    roiColPayback: 'Amortisation',
+    roiColNet: '10-J. Netto',
+    roiLoadBareBtn: '880Wp laden',
+    roiCheckBtn: 'Preis prüfen →',
+    pngSubtitle: '2026 PVGIS SOLAR- & SPEICHERBERICHT',
+    pngCo2Unit: 'CO2 / Jahr',
+    pngSpecLine: 'PVGIS 5.3 · 800W Abregelung · 88% LFP-Wirkungsgrad · Solarpaket I',
+    pngDomain: 'wattreturn.com/de',
+    mdHeading: '### WattReturn 2026 Balkonkraftwerk- & Speicher-Rechnung',
+    mdColMetric: 'Kennzahl',
+    mdColValue: 'Wert',
+    mdCity: 'Standort',
+    mdKit: 'Anlage',
+    mdTariff: 'Stromtarif',
+    mdShadeRebate: 'Schatten / Förderung',
+    mdPayback: 'Amortisation',
+    mdAnnualSavings: 'Ersparnis / Jahr',
+    mdTenYrNet: '10-Jahres-Netto',
+    mdVerdict: 'Speicher-Urteil',
+    mdLinkLabel: 'Interaktiver Link:',
+    alertLabel: 'Rechenlink per E-Mail speichern',
+    alertPlaceholder: 'ihre@email.de',
+    alertBtn: 'Link per E-Mail senden',
+    alertSending: 'Sendet...',
+    alertSaved: 'Gesendet! Ihr direkter Rechenlink ist im Postfach.',
+    alertError: 'Bitte gültige E-Mail-Adresse eingeben.',
+  },
+  fr: {
+    customQuoteBtn: 'Prix perso',
+    customQuotePlaceholder: 'Votre devis',
+    customQuoteReset: 'Réinit.',
+    gridRetailPrice: 'Tarif réseau kWh',
+    yieldSuffix: 'rendement',
+    selfUseLabel: 'Autoconso effective',
+    clippingLabel: 'Bridage 800W',
+    legalLabel: 'Règle locale',
+    treesLabel: 'arbres',
+    badgeWorth: 'Rentable',
+    badgeBorderline: 'Limite',
+    badgeSkip: 'Éviter la Batterie',
+    badgeNoBat: 'Base la plus rapide',
+    extraCost: 'Surcoût batterie',
+    extraSavings: 'Gain annuel en +',
+    marginalPayback: 'Retour batterie seule',
+    barePayback: 'Retour sans batterie',
+    tenYrDelta: 'Écart net 10 ans',
+    compareBareBtn: 'Tester sans batterie',
+    compareBatBtn: 'Comparer avec batterie',
+    copiedMsg: 'Tableau Markdown copié',
+    csvDownloadedMsg: 'CSV 10 ans téléchargé',
+    agingNote: 'Inclut 0,5 %/an dégradation panneaux',
+    agingNoteBat: 'Inclut 0,85 %/an usure LFP + 88 % rendement',
+    yrShort: 'An',
+    perYr: '/ an',
+    perYrCompact: '/an',
+    kwhPerYrUnit: 'kWh/an',
+    presetsLabel: 'Scénarios Rapides',
+    shadingLabel: 'Ombrage',
+    subsidyLabel: 'Aide Locale',
+    shareLinkBtn: 'Lien partage',
+    savePngBtn: 'Carte PNG',
+    linkCopiedMsg: 'Lien de partage copié',
+    pngSavedMsg: 'Carte PNG téléchargée',
+    partnerTag: 'Lien partenaire · /api/go',
+    recLabelBat: 'Kit Adapté',
+    recLabelBare: 'Retour le Plus Rapide',
+    compareLinkLabel: 'Comparatif',
+    bareCallout: 'Retour le plus rapide sans batterie : comparer les kits 800W ou voir EcoFlow/Anker FR',
+    mathSummary: 'Voir le détail exact du calcul',
+    mathGrossLabel: 'Production brute',
+    mathNetLabel: 'Bridage AC & Net',
+    mathCreditLabel: 'Économie An 1',
+    mathUpfrontLabel: 'Coût net & Usure',
+    mathSelfUseWord: 'autoconso',
+    mathRebateWord: 'aide',
+    mathAgingWord: 'usure',
+    mathFlatTariff: '0% inflation tarif',
+    roiHeading: 'Rentabilité Live 2026 selon vos paramètres exacts',
+    roiSub: 'Recalcule chaque kit en direct avec votre ville, orientation, tarif, ombrage et aide locale.',
+    roiColKit: 'Kit',
+    roiColPrice: 'Prix est.',
+    roiColPayback: 'Retour',
+    roiColNet: 'Net 10 ans',
+    roiLoadBareBtn: 'Charger 880Wc',
+    roiCheckBtn: 'Voir prix →',
+    pngSubtitle: 'BILAN SOLAIRE & BATTERIE PVGIS 2026',
+    pngCo2Unit: 'CO2 / an',
+    pngSpecLine: 'PVGIS 5.3 · Bridage 800W · Rendement LFP 88% · Enedis CACSI',
+    pngDomain: 'wattreturn.com/fr',
+    mdHeading: '### Simulation Solaire & Batterie WattReturn 2026',
+    mdColMetric: 'Indicateur',
+    mdColValue: 'Valeur',
+    mdCity: 'Ville',
+    mdKit: 'Kit',
+    mdTariff: 'Tarif kWh',
+    mdShadeRebate: 'Ombrage / Aide',
+    mdPayback: 'Amortissement',
+    mdAnnualSavings: 'Économie / an',
+    mdTenYrNet: 'Gain net 10 ans',
+    mdVerdict: 'Verdict Batterie',
+    mdLinkLabel: 'Lien interactif :',
+    alertLabel: 'Recevoir mon lien de calcul',
+    alertPlaceholder: 'votre@email.fr',
+    alertBtn: 'Envoyer le lien',
+    alertSending: 'Envoi...',
+    alertSaved: 'Envoyé ! Consultez votre boîte mail pour rouvrir votre calcul.',
+    alertError: 'Veuillez saisir une adresse e-mail valide.',
+  },
+  ja: {
+    customQuoteBtn: '価格を手入力',
+    customQuotePlaceholder: '購入予定額',
+    customQuoteReset: '戻す',
+    gridRetailPrice: '電力会社の従量単価',
+    yieldSuffix: '発電比',
+    selfUseLabel: '実効自家消費率',
+    clippingLabel: '出力抑制ロス',
+    legalLabel: 'ルール',
+    treesLabel: '本相当',
+    badgeWorth: '導入メリット大',
+    badgeBorderline: '判断が分かれる',
+    badgeSkip: '蓄電池は慎重に',
+    badgeNoBat: '蓄電池なし基準',
+    extraCost: '蓄電池の追加費用',
+    extraSavings: '年間節電の上乗せ',
+    marginalPayback: '蓄電池単体の回収',
+    barePayback: 'パネル単体の回収',
+    tenYrDelta: '10年収支差',
+    compareBareBtn: '蓄電池なしで比較',
+    compareBatBtn: '蓄電池ありで比較',
+    copiedMsg: 'Markdown表をコピーしました',
+    csvDownloadedMsg: '10年収支CSVを保存しました',
+    agingNote: '年0.5%のパネル経年劣化を含む',
+    agingNoteBat: '年0.85%のLFP劣化・充放電効率88%を含む',
+    yrShort: '年目',
+    perYr: '/ 年',
+    perYrCompact: '/年',
+    kwhPerYrUnit: 'kWh/年',
+    presetsLabel: '定番シナリオ',
+    shadingLabel: '日影ロス',
+    subsidyLabel: '自治体補助',
+    shareLinkBtn: 'URL共有',
+    savePngBtn: 'PNG保存',
+    linkCopiedMsg: '設定付きURLをコピーしました',
+    pngSavedMsg: 'PNG結果カードを保存しました',
+    partnerTag: 'PR・公式リンク · /api/go',
+    recLabelBat: 'おすすめモデル',
+    recLabelBare: 'コスパ重視構成',
+    compareLinkLabel: 'メーカー比較',
+    bareCallout: '節電重視ならコストを抑えた構成と比較：EcoFlow / Jackery の日本公式モデルを確認',
+    mathSummary: 'この試算の正確な計算式を見る',
+    mathGrossLabel: '年間総発電量',
+    mathNetLabel: '出力抑制・実効発電量',
+    mathCreditLabel: '初年度の節電額',
+    mathUpfrontLabel: '実質初期費用・劣化',
+    mathSelfUseWord: '自家消費',
+    mathRebateWord: '補助',
+    mathAgingWord: '経年劣化',
+    mathFlatTariff: '電気代上昇0%',
+    roiHeading: 'あなたの条件でリアルタイム比較：2026年主要キットROI',
+    roiSub: '選択中の都市・角度・電気代単価・日影ロス・補助金で各モデルの回収年数と10年収支を即時算出。',
+    roiColKit: 'モデル',
+    roiColPrice: '参考価格',
+    roiColPayback: '回収目安',
+    roiColNet: '10年収支',
+    roiLoadBareBtn: '880Wで試算',
+    roiCheckBtn: '価格を見る →',
+    pngSubtitle: '2026年 太陽光・蓄電池 節電試算レポート',
+    pngCo2Unit: 'CO2 / 年',
+    pngSpecLine: 'PVGIS 5.3 · オフグリッド運用 · 充放電効率88% · 日本100V基準',
+    pngDomain: 'wattreturn.com/ja',
+    mdHeading: '### WattReturn 2026 太陽光・蓄電池 節電シミュレーション',
+    mdColMetric: '項目',
+    mdColValue: '試算結果',
+    mdCity: '都市',
+    mdKit: '構成',
+    mdTariff: '電気代単価',
+    mdShadeRebate: '日影ロス / 補助金',
+    mdPayback: '回収年数',
+    mdAnnualSavings: '年間節電額',
+    mdTenYrNet: '10年収支',
+    mdVerdict: '蓄電池判定',
+    mdLinkLabel: '試算URL:',
+    alertLabel: 'この試算リンクをメール保存',
+    alertPlaceholder: 'name@example.jp',
+    alertBtn: '試算リンクを送信',
+    alertSending: '送信中...',
+    alertSaved: '送信しました！受信箱から1クリックで試算を再開できます。',
+    alertError: '有効なメールアドレスを入力してください。',
+  },
+};
+
+const ex = EXTRA_I18N[locale] || EXTRA_I18N.en;
+const currencyOrder: CurrencyCode[] = ['EUR', 'USD', 'JPY', 'GBP', 'CHF'];
+const orientOrder: OrientationKey[] = ['south', 'eastwest', 'balcony90', 'flat'];
+
+const INTL_LOCALE_MAP: Record<Locale, string> = {
+  en: 'en-US',
+  de: 'de-DE',
+  fr: 'fr-FR',
+  ja: 'ja-JP',
+};
+const intlLoc = INTL_LOCALE_MAP[locale] || 'en-US';
+
+function fmtNumLoc(val: number, maxFrac = 0, minFrac = maxFrac): string {
+  return new Intl.NumberFormat(intlLoc, {
+    minimumFractionDigits: minFrac,
+    maximumFractionDigits: maxFrac,
+  })
+    .format(val)
+    .replace(/[\u202f\u00a0]/g, ' ');
+}
+
+function fmtMoneyLoc(amount: number, code: CurrencyCode = 'EUR', decimals?: number): string {
+  const spec = CURRENCIES[code] || CURRENCIES.EUR;
+  const dec = typeof decimals === 'number' ? decimals : 0;
+  const formatted = fmtNumLoc(Math.abs(amount), dec, dec);
+  const sign = amount < 0 ? '-' : '';
+  if (code === 'EUR' && locale === 'fr') return `${sign}${formatted} €`;
+  return `${sign}${spec.symbol}${formatted}`;
+}
+
+function fmtSignedMoneyLoc(amount: number, code: CurrencyCode = 'EUR'): string {
+  const rounded = Math.round(amount);
+  return `${rounded >= 0 ? '+' : ''}${fmtMoneyLoc(rounded, code, 0)}`;
+}
+
+function fmtTariffLoc(tariff: number, code: CurrencyCode = 'EUR'): string {
+  const spec = CURRENCIES[code] || CURRENCIES.EUR;
+  const formatted = fmtNumLoc(Number(tariff), spec.decimals, spec.decimals);
+  if ((locale === 'de' || locale === 'fr') && code === 'EUR') return `${formatted} €/kWh`;
+  return `${spec.symbol}${formatted}/kWh`;
+}
+
+function fmtTariffBoundLoc(val: number, code: CurrencyCode = 'EUR'): string {
+  const spec = CURRENCIES[code] || CURRENCIES.EUR;
+  const formatted = fmtNumLoc(val, spec.decimals, spec.decimals);
+  if ((locale === 'de' || locale === 'fr') && code === 'EUR') return `${formatted} €`;
+  return `${spec.symbol}${formatted}`;
+}
+
+function initBreakEvenLabel(paybackYrs: number): string {
+  const now = new Date(2026, 11, 1);
+  const target = new Date(now.getFullYear(), now.getMonth() + Math.round(paybackYrs * 12), 1);
+  const m = MONTHS_META[target.getMonth()].short[locale];
+  return locale === 'ja' ? `${target.getFullYear()}年${m}` : `${m} ${target.getFullYear()}`;
+}
+
+const initPeakMonth = initResult.monthly[initResult.peakMonthIdx];
+const initAvgKwh = Math.round(initResult.netAnnualKwh / 12);
+const initBarPct = Math.max(6, Math.min(100, (initResult.paybackYears / 10) * 100));
+
+function evalBrandBenchmarkSSR(item: BrandRoiBenchmark) {
+  const fx = initResult.currency.rateFromEur;
+  const upfrontCostLocal = Math.max(50, Math.round(item.costEur * fx));
+  const kwp = item.dcWatts / 1000;
+  const grossAnnualKwh = kwp * initCityObj.yieldPerKwp * initResult.orientation.yieldFactor;
+  const dcAcRatio = item.dcWatts / Math.max(1, item.acLimitWatts);
+  let rawClipLoss = 0;
+  if (dcAcRatio > 1.15) {
+    rawClipLoss = Math.min(0.18, (dcAcRatio - 1.15) * 0.085 * initResult.orientation.clippingFactor);
+    if (item.batteryKwh > 0) rawClipLoss *= 0.3;
+  }
+  const netAnnualKwh = grossAnnualKwh * (1 - rawClipLoss);
+  const sizeSelfUseShift =
+    item.dcWatts <= 500 ? 22 : item.dcWatts <= 950 ? 10 : item.dcWatts <= 1850 ? -4 : item.dcWatts <= 2500 ? -10 : -22;
+  const baseSelfUsePct = Math.max(24, Math.min(92, 58 + sizeSelfUseShift + initResult.orientation.selfUseShift));
+  let effectiveSelfUsePct = baseSelfUsePct;
+  if (item.batteryKwh > 0) {
+    const surplusShare = Math.max(0, 100 - baseSelfUsePct);
+    const captureFraction = Math.min(0.82, (item.batteryKwh / Math.max(0.6, kwp * 1.45)) * 0.58);
+    effectiveSelfUsePct = Math.min(95, baseSelfUsePct + surplusShare * captureFraction * 0.88);
+  }
+  const year1Savings = netAnnualKwh * (effectiveSelfUsePct / 100) * initResult.tariffLocal;
+  const degRate = item.batteryKwh > 0 ? 0.0085 : 0.005;
+  let cumulative = -upfrontCostLocal;
+  let paybackYears: number | null = null;
+  let tenYearNetLocal = 0;
+  for (let y = 1; y <= 15; y++) {
+    const savingsY = year1Savings * Math.pow(1 - degRate, y - 1) * Math.pow(1.025, y - 1);
+    const prevCum = cumulative;
+    cumulative += savingsY;
+    if (paybackYears === null && cumulative >= 0) {
+      paybackYears = y - 1 + Math.max(0, Math.min(1, -prevCum / Math.max(1, savingsY)));
+    }
+    if (y === 10) tenYearNetLocal = cumulative;
+  }
+  if (paybackYears === null) paybackYears = upfrontCostLocal / Math.max(1, year1Savings);
+  const cc = initCityObj.countryCode;
+  const regKey: Locale =
+    cc === 'DE' || cc === 'AT' || cc === 'CH' || (locale === 'de' && cc !== 'FR' && cc !== 'JP' && cc !== 'US')
+      ? 'de'
+      : cc === 'FR' || (locale === 'fr' && cc !== 'JP' && cc !== 'US')
+        ? 'fr'
+        : cc === 'JP' || locale === 'ja'
+          ? 'ja'
+          : 'en';
+  const affiliateSlug =
+    item.slug === 'bare-880' ? '' : getRegionalAffiliateSlug(item.affiliateBrand || (item.slug as any), regKey);
+  return {
+    item,
+    upfrontCostLocal,
+    paybackYears: Math.round(paybackYears * 10) / 10,
+    tenYearNetLocal: Math.round(tenYearNetLocal),
+    affiliateSlug,
+  };
+}
+
+const initRoiSlugs =
+  initCityObj.slug === 'salt-lake-city'
+    ? ['bare-880', 'ecoflow-portable', 'jackery', 'bluetti']
+    : initCityObj.countryCode === 'JP' || initCityObj.countryCode === 'US'
+      ? ['ecoflow-portable', 'jackery', 'bluetti']
+      : ['bare-880', 'zendure', 'ecoflow', 'anker-solix'];
+
+const initRoiRows = initRoiSlugs
+  .map((s) => BRAND_ROI_MODELS.find((b) => b.slug === s))
+  .filter((b): b is BrandRoiBenchmark => Boolean(b))
+  .map(evalBrandBenchmarkSSR);
+
+const initKwp = initResult.system.dcWatts / 1000;
+const initOrientPct = Math.round(initResult.orientation.yieldFactor * 100);
+const initDegPct = initResult.system.batteryKwh > 0 ? 0.85 : 0.5;
+const initMathLine1 = `${fmtNumLoc(initCityObj.yieldPerKwp)} kWh/kWp × ${fmtNumLoc(initKwp, 2, 1)} kWp × ${initOrientPct}% × 100% = ${fmtNumLoc(initResult.grossAnnualKwh)} kWh`;
+const initMathLine2 = `${fmtNumLoc(initResult.grossAnnualKwh)} kWh × (1 − ${fmtNumLoc(initResult.clippingLossPct, 1, 0)}%) = ${fmtNumLoc(initResult.netAnnualKwh)} ${ex.kwhPerYrUnit}`;
+const initMathLine3 = `${fmtNumLoc(initResult.netAnnualKwh)} kWh × ${initResult.effectiveSelfUsePct}% ${ex.mathSelfUseWord} × ${fmtTariffLoc(initResult.tariffLocal, initResult.currency.code)}${initResult.system.exportRateEur > 0 ? ' + export' : ''} = ${fmtMoneyLoc(Math.round(initResult.year1SavingsLocal), initResult.currency.code)}${ex.perYrCompact}`;
+const initMathLine4 = `(${fmtMoneyLoc(initResult.upfrontCostLocal, initResult.currency.code)} − ${fmtMoneyLoc(0, initResult.currency.code)} ${ex.mathRebateWord}) · ${fmtNumLoc(initDegPct, initDegPct === 0.85 ? 2 : 1)}%${ex.perYrCompact} ${ex.mathAgingWord} · ${ui.inflationBtn}`;
+
+function getSubsidyTiersForCurrency(code: CurrencyCode): { val: number; label: string }[] {
+  if (code === 'JPY') {
+    return [
+      { val: 0, label: '¥0' },
+      { val: 15000, label: '¥15k' },
+      { val: 30000, label: '¥30k' },
+    ];
+  }
+  const sym = (CURRENCIES[code] || CURRENCIES.EUR).symbol;
+  if (code === 'EUR' && locale === 'fr') {
+    return [
+      { val: 0, label: '0 €' },
+      { val: 100, label: '100 €' },
+      { val: 250, label: '250 €' },
+    ];
+  }
+  return [
+    { val: 0, label: `${sym}0` },
+    { val: 100, label: `${sym}100` },
+    { val: 250, label: `${sym}250` },
+  ];
+}
+
+function getInitVerdictRec() {
+  const cc = initCityObj.countryCode;
+  const verdict = initResult.batteryComparison.verdict;
+  const isBare = verdict === 'skip-battery' || verdict === 'no-battery';
+  const isDe = cc === 'DE' || cc === 'AT' || cc === 'CH' || (locale === 'de' && cc !== 'FR' && cc !== 'JP' && cc !== 'US');
+  const isFr = !isDe && (cc === 'FR' || (locale === 'fr' && cc !== 'JP' && cc !== 'US'));
+  const isJp = !isDe && !isFr && (cc === 'JP' || locale === 'ja');
+
+  if (!isBare) {
+    if (isDe) {
+      return {
+        isBare: false,
+        tag: ex.recLabelBat,
+        title: 'Anker SOLIX Solarbank 2/3 Pro',
+        price: '€1.099–€1.899',
+        sub: '4 MPPT · IP65 · Shelly Pro 3EM (Solarpaket I)',
+        slug: 'anker-solix-de',
+        pos: 'verdict_de',
+        ctaLabel: 'Anker SOLIX DE →',
+        compareHref: '/de/vergleich/anker-solix-vs-zendure/',
+      };
+    }
+    if (isFr) {
+      return {
+        isBare: false,
+        tag: ex.recLabelBat,
+        title: 'Anker SOLIX Solarbank',
+        price: '1 099 €–1 899 €',
+        sub: '4 MPPT · IP65 · Kit Solaire Plug & Play',
+        slug: 'anker-solix-fr',
+        pos: 'verdict_fr',
+        ctaLabel: 'Anker SOLIX FR →',
+        compareHref: '/fr/comparatif/anker-solix-vs-zendure/',
+      };
+    }
+    if (isJp) {
+      return {
+        isBare: false,
+        tag: ex.recLabelBat,
+        title: 'Jackery 1000 New + SolarSaga',
+        price: '¥139,800〜',
+        sub: '静音30dB未満 · 日本100V・防災＆在宅ワーク',
+        slug: 'jackery-jp',
+        pos: 'verdict_ja',
+        ctaLabel: 'Jackery 日本公式 →',
+        compareHref: '/ja/compare/jackery-vs-ecoflow/',
+      };
+    }
+    if (cc === 'US' || sysKey === 'portable1000') {
+      return {
+        isBare: false,
+        tag: ex.recLabelBat,
+        title: 'EcoFlow DELTA / STREAM',
+        price: '$949–$1,799',
+        sub: 'Smart load shifting · Portable backup & balcony',
+        slug: 'ecoflow',
+        pos: 'verdict_en',
+        ctaLabel: 'Check EcoFlow →',
+        compareHref: '/compare/ecoflow-vs-jackery/',
+      };
+    }
+    return {
+      isBare: false,
+      tag: ex.recLabelBat,
+      title: 'Anker SOLIX Solarbank',
+      price: '€1,099–€1,899',
+      sub: '4 MPPT · IP65 · Built-in 800W inverter & Shelly 3EM',
+      slug: 'anker-solix',
+      pos: 'verdict_en',
+      ctaLabel: 'Check Anker SOLIX →',
+      compareHref: '/compare/anker-solix-vs-ecoflow/',
+    };
+  }
+
+  if (isDe) {
+    return {
+      isBare: true,
+      tag: ex.recLabelBare,
+      title: 'EcoFlow / Anker 800W Kits (DE)',
+      price: '€390–€899',
+      sub: ex.bareCallout,
+      slug: 'ecoflow-de',
+      pos: 'verdict_bare',
+      ctaLabel: 'EcoFlow DE →',
+      compareHref: '/de/vergleich/anker-solix-vs-ecoflow/',
+    };
+  }
+  if (isFr) {
+    return {
+      isBare: true,
+      tag: ex.recLabelBare,
+      title: 'Kits 800W EcoFlow / Anker (FR)',
+      price: '390 €–899 €',
+      sub: ex.bareCallout,
+      slug: 'ecoflow-fr',
+      pos: 'verdict_bare',
+      ctaLabel: 'EcoFlow FR →',
+      compareHref: '/fr/comparatif/anker-solix-vs-ecoflow/',
+    };
+  }
+  if (isJp) {
+    return {
+      isBare: true,
+      tag: ex.recLabelBare,
+      title: 'EcoFlow / Jackery 節電・防災モデル',
+      price: '¥139,800〜',
+      sub: ex.bareCallout,
+      slug: 'ecoflow-jp',
+      pos: 'verdict_bare',
+      ctaLabel: 'EcoFlow 日本公式 →',
+      compareHref: '/ja/compare/jackery-vs-ecoflow/',
+    };
+  }
+  return {
+    isBare: true,
+    tag: ex.recLabelBare,
+    title: 'EcoFlow / Anker 800W Starter Kits',
+    price: '€390–€899',
+    sub: ex.bareCallout,
+    slug: 'ecoflow',
+    pos: 'verdict_bare',
+    ctaLabel: 'Check EcoFlow →',
+    compareHref: '/compare/anker-solix-vs-ecoflow/',
+  };
+}
+
+const initSubsidyTiers = getSubsidyTiersForCurrency(initResult.currency.code);
+const initRec = getInitVerdictRec();
+
+const clientPayload = {
+  locale,
+  intlLoc,
+  ui,
+  ex,
+  presets,
+  initial: {
+    citySlug: initCityObj.slug,
+    systemKey: sysKey,
+    orientation: orientKey,
+    currency: initCityObj.currency,
+    tariff: initResult.tariffLocal,
+    daytimeUsagePct: 58,
+    shadingLossPct: 0,
+    subsidyLocal: 0,
+    inflationOn: true,
+    activeMonth: initResult.peakMonthIdx,
+  },
+  currencies: CURRENCIES,
+  months: MONTHS_META,
+  seasonCurves: SEASON_CURVES,
+  orientations: ORIENTATIONS,
+  systems: SYSTEM_LIST.map((s) => ({
+    key: s.key,
+    label: s.label[locale],
+    shortTag: s.shortTag[locale],
+    dcWatts: s.dcWatts,
+    acLimitWatts: s.acLimitWatts,
+    batteryKwh: s.batteryKwh,
+    baseCostEur: s.baseCostEur,
+    noBatteryCostEur: s.noBatteryCostEur,
+    exportRateEur: s.exportRateEur,
+  })),
+  brandModels: BRAND_ROI_MODELS.map((b) => ({
+    slug: b.slug,
+    affiliateBrand: b.affiliateBrand || b.slug,
+    brand: b.brand,
+    model: b.model[locale],
+    dcWatts: b.dcWatts,
+    acLimitWatts: b.acLimitWatts,
+    batteryKwh: b.batteryKwh,
+    costEur: b.costEur,
+    regions: b.regions,
+    tag: b.tag[locale],
+  })),
+  cities: CITIES.map((c) => ({
+    slug: c.slug,
+    name: c.name,
+    localName: c.localName,
+    countryCode: c.countryCode,
+    currency: c.currency,
+    yieldPerKwp: c.yieldPerKwp,
+    defaultTariff: c.defaultTariff,
+    seasonProfile: c.seasonProfile,
+    co2KgPerKwh: c.co2KgPerKwh,
+    legalLimit: c.legalLimit,
+  })),
+};
+---
+
+<section id="calculator" class="wr-app-wrap" data-track-sec="calculator" aria-label="Interactive Solar Payback Simulator">
+  <div class="wr-workbench">
+    <!-- LEFT: Nordic Alpine Mist Controls Panel -->
+    <div class="wr-controls" aria-label="Solar system configuration">
+      <!-- One-Click Persona Presets Strip -->
+      <div class="wr-presets-group">
+        <div class="wr-header-row">
+          <span class="wr-label">{ex.presetsLabel}</span>
+          <span class="wr-preset-hint">1-Click</span>
+        </div>
+        <div class="wr-preset-grid" role="group" aria-label={ex.presetsLabel}>
+          {presets.map((p) => (
+            <button
+              type="button"
+              class="wr-preset-chip"
+              data-wr-preset={p.id}
+              aria-pressed="false"
+            >
+              <span class="wr-preset-title">{p.label}</span>
+              <span class="wr-preset-sub">{p.sub}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <!-- Currency & Step 1: City -->
+      <div class="wr-group">
+        <div class="wr-header-row">
+          <label class="wr-label" for="wr-city-select">{ui.step1City}</label>
+          <div class="wr-currency-bar" role="radiogroup" aria-label="Currency">
+            {currencyOrder.map((code) => (
+              <button
+                type="button"
+                class={`wr-curr-btn${initResult.currency.code === code ? ' active' : ''}`}
+                data-wr-currency={code}
+                aria-pressed={initResult.currency.code === code ? 'true' : 'false'}
+              >
+                {code}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div class="wr-city-chips" role="group" aria-label="Quick cities">
+          {quickCities.map((c) => (
+            <button
+              type="button"
+              class={`wr-city-chip${c.slug === initCityObj.slug ? ' active' : ''}`}
+              data-wr-city-chip={c.slug}
+              aria-pressed={c.slug === initCityObj.slug ? 'true' : 'false'}
+            >
+              {locale === 'en' ? c.name : c.localName}
+            </button>
+          ))}
+        </div>
+
+        <div class="wr-select-wrap">
+          <select id="wr-city-select" name="city" class="wr-city-select" aria-label="Select city">
+            {CITY_GROUPS.map((grp) => (
+              <optgroup label={grp.label[locale]}>
+                {CITIES.filter((c) => grp.codes.includes(c.countryCode)).map((c) => (
+                  <option value={c.slug} selected={c.slug === initCityObj.slug}>
+                    {locale === 'en' ? `${c.name} (${c.countryCode})` : `${c.localName} (${c.countryCode})`} · {fmtNumLoc(c.yieldPerKwp)} kWh/kWp
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <span class="wr-select-arrow" aria-hidden="true">▾</span>
+        </div>
+      </div>
+
+      <!-- Step 2: System & Battery Pills + Custom Quote Toggle -->
+      <div class="wr-group">
+        <div class="wr-header-row">
+          <span class="wr-label">{ui.step2System}</span>
+          <div class="wr-cost-head">
+            <span class="wr-value-pill" id="wr-upfront-pill">
+              {fmtMoneyLoc(initResult.upfrontCostLocal, initResult.currency.code)} {ui.upfrontEst}
+            </span>
+            <button type="button" class="wr-mini-link" id="wr-custom-toggle" aria-expanded="false">
+              {ex.customQuoteBtn}
+            </button>
+          </div>
+        </div>
+
+        <div class="wr-custom-row" id="wr-custom-row" hidden>
+          <label class="wr-custom-label" for="wr-custom-cost" id="wr-custom-symbol">{initResult.currency.symbol}</label>
+          <input
+            type="number"
+            id="wr-custom-cost"
+            name="custom_cost"
+            class="wr-custom-input"
+            min="100"
+            max="5000000"
+            step="10"
+            placeholder={ex.customQuotePlaceholder}
+            aria-label="Custom upfront hardware cost"
+          />
+          <button type="button" class="wr-custom-reset" id="wr-custom-reset">{ex.customQuoteReset}</button>
+        </div>
+
+        <div class="wr-system-grid" id="wr-system-grid" role="radiogroup" aria-label="Solar kit size">
+          {SYSTEM_LIST.map((s) => {
+            const active = s.key === sysKey;
+            const localPrice = Math.round(s.baseCostEur * initResult.currency.rateFromEur);
+            return (
+              <button
+                type="button"
+                class={`wr-sys-pill${active ? ' active' : ''}`}
+                data-wr-system={s.key}
+                aria-pressed={active ? 'true' : 'false'}
+              >
+                <div class="wr-sys-top">
+                  <span class="wr-sys-name">{s.label[locale]}</span>
+                  <span class="wr-sys-dot" aria-hidden="true"></span>
+                </div>
+                <div class="wr-sys-meta">
+                  <span class="wr-sys-tag">{s.shortTag[locale]}</span>
+                  <span class="wr-sys-cost" data-wr-price={s.key}>
+                    {fmtMoneyLoc(localPrice, initResult.currency.code)}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <!-- Step 3: Electricity Tariff Slider -->
+      <div class="wr-group">
+        <div class="wr-slider-card">
+          <div class="wr-header-row">
+            <label class="wr-label" for="wr-tariff-slider">{ui.step3Tariff}</label>
+            <span class="wr-value-pill" id="wr-tariff-readout">
+              {fmtTariffLoc(initResult.tariffLocal, initResult.currency.code)}
+            </span>
+          </div>
+          <div class="wr-slider-track">
+            <input
+              type="range"
+              id="wr-tariff-slider"
+              name="tariff"
+              class="wr-slider"
+              min={initResult.currency.tariffMin}
+              max={initResult.currency.tariffMax}
+              step={initResult.currency.tariffStep}
+              value={initResult.tariffLocal}
+              aria-label="Electricity tariff per kWh"
+            />
+          </div>
+          <div class="wr-slider-scale">
+            <span id="wr-tariff-min">{fmtTariffBoundLoc(initResult.currency.tariffMin, initResult.currency.code)}</span>
+            <span>{ex.gridRetailPrice}</span>
+            <span id="wr-tariff-max">{fmtTariffBoundLoc(initResult.currency.tariffMax, initResult.currency.code)}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 4: Panel Orientation -->
+      <div class="wr-group">
+        <div class="wr-header-row">
+          <span class="wr-label">{ui.step4Orient}</span>
+          <span class="wr-value-pill" id="wr-orient-readout">
+            {ORIENTATIONS[orientKey].tiltNote} {ex.yieldSuffix}
+          </span>
+        </div>
+        <div class="wr-orient-grid" role="radiogroup" aria-label="Panel orientation">
+          {orientOrder.map((key) => {
+            const o = ORIENTATIONS[key];
+            const active = key === orientKey;
+            return (
+              <button
+                type="button"
+                class={`wr-orient-pill${active ? ' active' : ''}`}
+                data-wr-orient={key}
+                aria-pressed={active ? 'true' : 'false'}
+              >
+                <span class="wr-orient-name">{o.label[locale]}</span>
+                <span class="wr-orient-pct">{o.tiltNote}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <!-- Step 5: Daytime Home Usage Slider -->
+      <div class="wr-group">
+        <div class="wr-slider-card">
+          <div class="wr-header-row">
+            <label class="wr-label" for="wr-usage-slider">{ui.step5Usage}</label>
+            <span class="wr-value-pill" id="wr-usage-readout">58%</span>
+          </div>
+          <div class="wr-slider-track">
+            <input
+              type="range"
+              id="wr-usage-slider"
+              name="daytime_usage"
+              class="wr-slider"
+              min="25"
+              max="95"
+              step="1"
+              value="58"
+              aria-label="Daytime home usage percentage"
+            />
+          </div>
+          <div class="wr-slider-scale">
+            <span>25%</span>
+            <span class="wr-usage-tag" id="wr-usage-hint">{ui.usageLabels[1]}</span>
+            <span>95%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 6: Shading Loss & Municipal Subsidy/Rebate -->
+      <div class="wr-fine-grid">
+        <div class="wr-fine-box">
+          <div class="wr-fine-head">
+            <span class="wr-fine-label">{ex.shadingLabel}</span>
+            <span class="wr-fine-val" id="wr-shade-readout">0%</span>
+          </div>
+          <div class="wr-fine-pills" role="radiogroup" aria-label={ex.shadingLabel}>
+            <button type="button" class="wr-fine-btn active" data-wr-shade="0" aria-pressed="true">0%</button>
+            <button type="button" class="wr-fine-btn" data-wr-shade="15" aria-pressed="false">-15%</button>
+            <button type="button" class="wr-fine-btn" data-wr-shade="30" aria-pressed="false">-30%</button>
+          </div>
+        </div>
+
+        <div class="wr-fine-box">
+          <div class="wr-fine-head">
+            <span class="wr-fine-label">{ex.subsidyLabel}</span>
+            <span class="wr-fine-val" id="wr-subsidy-readout">{initSubsidyTiers[0].label}</span>
+          </div>
+          <div class="wr-fine-pills" role="radiogroup" aria-label={ex.subsidyLabel}>
+            {initSubsidyTiers.map((t, i) => (
+              <button
+                type="button"
+                class={`wr-fine-btn${i === 0 ? ' active' : ''}`}
+                data-wr-subsidy-idx={i}
+                data-wr-subsidy-val={t.val}
+                aria-pressed={i === 0 ? 'true' : 'false'}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <!-- Model Assumptions Footer -->
+      <div class="wr-model-foot">
+        <div class="wr-model-stats">
+          <span id="wr-self-use-note">
+            {ex.selfUseLabel}: <strong>{initResult.effectiveSelfUsePct}%</strong> · {ex.clippingLabel}: <strong>{fmtNumLoc(initResult.clippingLossPct, 1, 0)}%</strong>
+          </span>
+          <span class="wr-legal-note" id="wr-legal-note">
+            {ex.legalLabel}: {initCityObj.legalLimit}
+          </span>
+        </div>
+        <button
+          type="button"
+          class="wr-inflation-btn on"
+          id="wr-inflation-toggle"
+          aria-pressed="true"
+        >
+          <span class="wr-toggle-dot" aria-hidden="true"></span>
+          <span>{ui.inflationBtn}</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- RIGHT 1: Deep Nordic Forest Green Hero Result Card -->
+    <div class="wr-hero-card" aria-live="polite">
+      <div class="wr-hero-top">
+        <div class="wr-eyebrow">
+          <span class="wr-pulse" aria-hidden="true"></span>
+          <span>{ui.paybackEyebrow}</span>
+        </div>
+        <div class="wr-co2-badge">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M5 20C5 13 9 7 19 4C18 14 14 19 5 20Z" fill="#9FE870" />
+            <path d="M5 20L12 13" stroke="#0E4F3C" stroke-width="2" stroke-linecap="round" />
+          </svg>
+          <span>
+            <strong id="wr-co2-kg">{fmtNumLoc(initResult.co2KgPerYear)} kg</strong> CO₂{ex.perYr.replace(/\s+/g, '')} · <span id="wr-co2-trees">{initResult.treesEquivalent}</span> {ex.treesLabel}
+          </span>
+        </div>
+      </div>
+
+      <div class="wr-hero-main">
+        <div class="wr-payback-wrap">
+          <span class="wr-payback-num tabular-nums" id="wr-payback-num">{fmtNumLoc(initResult.paybackYears, 1, 1)}</span>
+          <span class="wr-payback-unit">{ui.yrsUnit}</span>
+        </div>
+        <div class="wr-breakeven-chip">
+          {ui.breaksEven} <span id="wr-breakeven-date">{initBreakEvenLabel(initResult.paybackYears)}</span>
+        </div>
+      </div>
+
+      <div class="wr-timeline">
+        <div class="wr-timeline-labels">
+          <span>{ui.day1}</span>
+          <span class="wr-profit-tag" id="wr-free-years-label">
+            {initResult.paybackYears < 10
+              ? `${fmtNumLoc(10 - initResult.paybackYears, 1, 1)} ${ui.pureSavingsSuffix}`
+              : ui.beyond10Yr}
+          </span>
+          <span>{ui.yr10}</span>
+        </div>
+        <div class="wr-timeline-bar" aria-hidden="true">
+          <div class="wr-timeline-payback" id="wr-timeline-payback" style={`width: ${initBarPct.toFixed(1)}%;`}></div>
+          <div class="wr-timeline-profit"></div>
+        </div>
+      </div>
+
+      <div class="wr-kpi-strip">
+        <div class="wr-kpi">
+          <span class="wr-kpi-label">{ui.kpiAnnual}</span>
+          <span class="wr-kpi-val tabular-nums" id="wr-annual-savings">
+            {fmtMoneyLoc(Math.round(initResult.year1SavingsLocal), initResult.currency.code)} {ex.perYr}
+          </span>
+          <span class="wr-kpi-sub tabular-nums" id="wr-monthly-avg">
+            {fmtMoneyLoc(Math.round(initResult.year1SavingsLocal / 12), initResult.currency.code)} {ui.kpiMoAvg}
+          </span>
+        </div>
+        <div class="wr-kpi">
+          <span class="wr-kpi-label">{ui.kpi10Yr}</span>
+          <span class="wr-kpi-val accent tabular-nums" id="wr-ten-year-net">
+            {fmtSignedMoneyLoc(initResult.tenYearNetLocal, initResult.currency.code)}
+          </span>
+          <span class="wr-kpi-sub tabular-nums" id="wr-roi-multiple">
+            {fmtNumLoc(initResult.roiMultiple10Yr, 1, 1)}{ui.kpiRoiSuffix}
+          </span>
+        </div>
+        <div class="wr-kpi">
+          <span class="wr-kpi-label">{ui.kpiHarvest}</span>
+          <span class="wr-kpi-val tabular-nums" id="wr-annual-kwh">
+            {fmtNumLoc(initResult.netAnnualKwh)} kWh
+          </span>
+          <span class="wr-kpi-sub tabular-nums" id="wr-peak-month-sub">
+            {ui.kpiPeakPrefix} {initPeakMonth.short[locale]} {fmtNumLoc(Math.round(initPeakMonth.kwh))} kWh
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT 2: Honest Battery vs No-Battery Verdict Card -->
+    <div class="wr-verdict-card" id="wr-verdict-card" data-track-sec="verdict">
+      <div class="wr-verdict-head">
+        <div class="wr-verdict-title-row">
+          <span class="wr-verdict-title">{ui.verdictTitle}</span>
+          <span
+            id="wr-verdict-badge"
+            class={`wr-verdict-badge badge-${initResult.batteryComparison.verdict}`}
+          >
+            {initResult.batteryComparison.verdict === 'worth-it'
+              ? ex.badgeWorth
+              : initResult.batteryComparison.verdict === 'borderline'
+                ? ex.badgeBorderline
+                : initResult.batteryComparison.verdict === 'skip-battery'
+                  ? ex.badgeSkip
+                  : ex.badgeNoBat}
+          </span>
+        </div>
+        <button type="button" class="wr-compare-toggle-btn" id="wr-bat-switch-btn">
+          {initResult.batteryComparison.hasBattery ? ex.compareBareBtn : ex.compareBatBtn}
+        </button>
+      </div>
+
+      <p class="wr-verdict-copy" id="wr-verdict-copy">
+        {initResult.batteryComparison.verdict === 'worth-it'
+          ? ui.verdictWorth
+          : initResult.batteryComparison.verdict === 'borderline'
+            ? ui.verdictBorderline
+            : initResult.batteryComparison.verdict === 'skip-battery'
+              ? ui.verdictSkip
+              : ui.verdictNoBat}
+      </p>
+
+      <div class="wr-verdict-metrics" id="wr-verdict-metrics">
+        <div class="wr-vm-item">
+          <span class="wr-vm-k">{ex.extraCost}</span>
+          <span class="wr-vm-v tabular-nums" id="wr-vm-extra-cost">
+            {initResult.batteryComparison.hasBattery
+              ? `+${fmtMoneyLoc(initResult.batteryComparison.extraCostLocal, initResult.currency.code)}`
+              : fmtMoneyLoc(0, initResult.currency.code)}
+          </span>
+        </div>
+        <div class="wr-vm-item">
+          <span class="wr-vm-k">{ex.extraSavings}</span>
+          <span class="wr-vm-v tabular-nums" id="wr-vm-extra-save">
+            {initResult.batteryComparison.hasBattery
+              ? `+${fmtMoneyLoc(Math.round(initResult.batteryComparison.extraAnnualSavingsLocal), initResult.currency.code)} ${ex.perYr}`
+              : '-'}
+          </span>
+        </div>
+        <div class="wr-vm-item">
+          <span class="wr-vm-k">{ex.marginalPayback}</span>
+          <span class="wr-vm-v tabular-nums" id="wr-vm-marginal">
+            {initResult.batteryComparison.hasBattery
+              ? (initResult.batteryComparison.marginalPaybackYears > 15
+                  ? `>15 ${ui.yrsUnit}`
+                  : `${fmtNumLoc(initResult.batteryComparison.marginalPaybackYears, 1, 1)} ${ui.yrsUnit}`)
+              : `${fmtNumLoc(initResult.batteryComparison.noBatteryPaybackYears, 1, 1)} ${ui.yrsUnit}`}
+          </span>
+        </div>
+        <div class="wr-vm-item">
+          <span class="wr-vm-k">{ex.barePayback}</span>
+          <span class="wr-vm-v tabular-nums" id="wr-vm-bare">
+            {fmtNumLoc(initResult.batteryComparison.noBatteryPaybackYears, 1, 1)} {ui.yrsUnit}
+          </span>
+        </div>
+      </div>
+
+      <!-- Dynamic Context-Aware Hardware Recommendation Strip -->
+      <div class={`wr-verdict-rec${initRec.isBare ? ' is-bare' : ''}`} id="wr-verdict-rec">
+        <div class="wr-vrec-info">
+          <div class="wr-vrec-top">
+            <span class="wr-vrec-tag" id="wr-verdict-rec-tag">{initRec.tag}</span>
+            <span class="wr-vrec-price tabular-nums" id="wr-verdict-rec-price">{initRec.price}</span>
+            <span class="wr-vrec-ftc">{ex.partnerTag}</span>
+          </div>
+          <div class="wr-vrec-title" id="wr-verdict-rec-title">{initRec.title}</div>
+          <div class="wr-vrec-sub" id="wr-verdict-rec-sub">{initRec.sub}</div>
+        </div>
+        <div class="wr-vrec-actions">
+          <a
+            id="wr-verdict-rec-cta"
+            href={`/api/go?p=${initRec.slug}&pos=${initRec.pos}`}
+            target="_blank"
+            rel="sponsored nofollow noopener"
+            class="wr-vrec-cta spring-press"
+          >
+            {initRec.ctaLabel}
+          </a>
+          <a id="wr-verdict-rec-cmp" href={initRec.compareHref} class="wr-vrec-cmp">
+            {ex.compareLinkLabel}
+          </a>
+        </div>
+      </div>
+
+      <!-- Transparent Collapsible Formula Drawer -->
+      <details class="wr-math-drawer" id="wr-math-drawer">
+        <summary class="wr-math-summary">
+          <span>{ex.mathSummary}</span>
+          <span class="wr-math-chevron" aria-hidden="true">▾</span>
+        </summary>
+        <div class="wr-math-body tabular-nums">
+          <div class="wr-math-row">
+            <span class="wr-math-k">{ex.mathGrossLabel}</span>
+            <span class="wr-math-v" id="wr-math-line-1">{initMathLine1}</span>
+          </div>
+          <div class="wr-math-row">
+            <span class="wr-math-k">{ex.mathNetLabel}</span>
+            <span class="wr-math-v" id="wr-math-line-2">{initMathLine2}</span>
+          </div>
+          <div class="wr-math-row">
+            <span class="wr-math-k">{ex.mathCreditLabel}</span>
+            <span class="wr-math-v" id="wr-math-line-3">{initMathLine3}</span>
+          </div>
+          <div class="wr-math-row">
+            <span class="wr-math-k">{ex.mathUpfrontLabel}</span>
+            <span class="wr-math-v" id="wr-math-line-4">{initMathLine4}</span>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <!-- RIGHT 3: Interactive 12-Month Solar Harvest Bar Chart -->
+    <div class="wr-chart-card" data-track-sec="chart">
+      <div class="wr-chart-head">
+        <div>
+          <h2 class="wr-chart-title">{ui.chartTitle}</h2>
+          <p class="wr-chart-sub">{ui.chartSub}</p>
+        </div>
+        <div class="wr-month-inspector" aria-live="polite">
+          <div class="wr-insp-month">
+            <span class="wr-insp-dot" aria-hidden="true"></span>
+            <span id="wr-insp-month-name">{initPeakMonth.full[locale]}</span>
+          </div>
+          <div class="wr-insp-metrics tabular-nums">
+            <span class="wr-insp-kwh" id="wr-insp-month-kwh">{fmtNumLoc(Math.round(initPeakMonth.kwh))} kWh</span>
+            <span class="wr-insp-credit" id="wr-insp-month-credit">
+              +{fmtMoneyLoc(initPeakMonth.creditLocal, initResult.currency.code, initResult.currency.decimals)}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="wr-bars-stage" id="wr-bars-stage" role="listbox" aria-label="Monthly solar generation January to December">
+        <div class="wr-avg-line" id="wr-avg-line" style={`bottom: ${Math.max(16, Math.min(82, (initAvgKwh / Math.max(1, initResult.maxMonthKwh)) * 78 + 14)).toFixed(1)}%;`}>
+          <span class="wr-avg-label" id="wr-avg-label">{ui.avgPrefix} {fmtNumLoc(initAvgKwh)} kWh</span>
+        </div>
+        {initResult.monthly.map((m, idx) => {
+          const pct = Math.max(10, Math.round((m.kwh / Math.max(1, initResult.maxMonthKwh)) * 100));
+          const isAct = idx === initResult.peakMonthIdx;
+          return (
+            <button
+              type="button"
+              class={`wr-month-col${isAct ? ' active' : ''}`}
+              role="option"
+              aria-selected={isAct ? 'true' : 'false'}
+              data-month-idx={idx}
+            >
+              <div class="wr-bar-track">
+                <span class="wr-bar-float" data-bar-val style={`--h:${pct}%;`}>{fmtNumLoc(Math.round(m.kwh))}</span>
+                <div class={`wr-bar-pill ${m.season}`} data-bar-pill style={`--h:${pct}%;`}></div>
+              </div>
+              <span class="wr-month-lbl">{m.short[locale]}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+
+    <!-- RIGHT 4: Live Dynamic Brand ROI Leaderboard -->
+    <div class="wr-roi-board embed-hide" id="wr-roi-board" data-track-sec="roi_board">
+      <div class="wr-roi-head">
+        <div>
+          <h2 class="wr-roi-title">{ex.roiHeading}</h2>
+          <p class="wr-roi-sub">{ex.roiSub}</p>
+        </div>
+      </div>
+      <div class="wr-roi-cols-head" aria-hidden="true">
+        <span>{ex.roiColKit}</span>
+        <span>{ex.roiColPrice}</span>
+        <span>{ex.roiColPayback}</span>
+        <span>{ex.roiColNet}</span>
+        <span></span>
+      </div>
+      <div class="wr-roi-rows" id="wr-roi-rows">
+        {initRoiRows.map((row) => (
+          <div class={`wr-roi-row${row.item.slug === 'bare-880' ? ' is-bare' : ''}`}>
+            <div class="wr-roi-kit">
+              <div class="wr-roi-brand-line">
+                <span class="wr-roi-brand">{row.item.brand}</span>
+                <span class="wr-roi-tag">{row.item.tag[locale]}</span>
+              </div>
+              <span class="wr-roi-model">{row.item.model[locale]}</span>
+            </div>
+            <span class="wr-roi-price tabular-nums">{fmtMoneyLoc(row.upfrontCostLocal, initResult.currency.code)}</span>
+            <span class="wr-roi-payback tabular-nums">{fmtNumLoc(row.paybackYears, 1, 1)} {ui.yrsUnit}</span>
+            <span class={`wr-roi-net tabular-nums${row.tenYearNetLocal >= 0 ? ' pos' : ' neg'}`}>
+              {fmtSignedMoneyLoc(row.tenYearNetLocal, initResult.currency.code)}
+            </span>
+            <div class="wr-roi-cta-cell">
+              {row.item.slug === 'bare-880' ? (
+                <button type="button" class="wr-roi-btn is-sim" data-wr-roi-bare="balcony800">
+                  {ex.roiLoadBareBtn}
+                </button>
+              ) : (
+                <a
+                  href={`/api/go?p=${row.affiliateSlug}&pos=roi_board_${locale}`}
+                  target="_blank"
+                  rel="sponsored nofollow noopener"
+                  class="wr-roi-btn spring-press"
+                >
+                  {ex.roiCheckBtn}
+                </a>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p class="wr-roi-ftc">{ui.ftcDisclosure}</p>
+    </div>
+
+    <!-- RIGHT 5: Zero-Intrusive Single-Line Rebate & Price-Drop Alert Strip -->
+    <div class="wr-alert-strip embed-hide" id="wr-alert-strip" data-track-sec="rebate_alert">
+      <form class="wr-alert-form" data-wr-alert-form="leaderboard" novalidate>
+        <label class="wr-alert-lbl" for="wr-alert-email-main">{ex.alertLabel}</label>
+        <input
+          type="email"
+          id="wr-alert-email-main"
+          name="alert_email"
+          class="wr-alert-input"
+          placeholder={ex.alertPlaceholder}
+          autocomplete="email"
+          required
+        />
+        <button type="submit" class="wr-alert-btn spring-press">{ex.alertBtn}</button>
+        <span class="wr-alert-msg" data-wr-alert-msg aria-live="polite"></span>
+      </form>
+    </div>
+
+    <!-- RIGHT 6 (Desktop Row 3 / Mobile Order 2): First-Fold Free Export Action Strip -->
+    <div class="wr-action-strip">
+      <div class="wr-action-left">
+        <button type="button" class="wr-cta-primary spring-press" id="wr-open-ledger-btn">
+          <span>{ui.openLedgerBtn}</span>
+          <svg width="15" height="15" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M4.5 10H15.5M15.5 10L11 5.5M15.5 10L11 14.5" stroke="#09382A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+        </button>
+        <button type="button" class="wr-btn-secondary spring-press" id="wr-quick-csv-btn">
+          {ui.downloadCsvBtn}
+        </button>
+        <button type="button" class="wr-btn-secondary spring-press" id="wr-quick-png-btn">
+          {ex.savePngBtn}
+        </button>
+        <button type="button" class="wr-btn-secondary spring-press" id="wr-quick-share-btn">
+          {ex.shareLinkBtn}
+        </button>
+        <button type="button" class="wr-btn-secondary spring-press" id="wr-quick-copy-btn">
+          {ui.copySummaryBtn}
+        </button>
+      </div>
+      <span class="wr-action-feedback" id="wr-action-feedback" aria-live="polite"></span>
+    </div>
+  </div>
+</section>
+
+<!-- 10-Year Cashflow Ledger Modal -->
+<div class="wr-modal-backdrop" id="wr-ledger-modal" role="dialog" aria-modal="true" aria-labelledby="wr-ledger-title">
+  <div class="wr-modal-sheet">
+    <div class="wr-modal-head">
+      <div>
+        <h3 id="wr-ledger-title">{ui.ledgerTitle}</h3>
+        <p id="wr-ledger-subtitle">
+          {initCityObj.localName} · {initResult.system.label[locale]} · {fmtTariffLoc(initResult.tariffLocal, initResult.currency.code)}
+        </p>
+      </div>
+      <button type="button" class="wr-modal-close" id="wr-close-ledger-btn" aria-label="Close">✕</button>
+    </div>
+
+    <div class="wr-table-wrap">
+      <table class="wr-ledger-table">
+        <thead>
+          <tr>
+            <th>{ui.colYear}</th>
+            <th>{ui.colHarvest}</th>
+            <th>{ui.colSaved}</th>
+            <th>{ui.colCum}</th>
+          </tr>
+        </thead>
+        <tbody id="wr-ledger-tbody">
+          {initResult.rows.map((r) => (
+            <tr class={r.crossedBreakeven ? 'breakeven-row' : ''}>
+              <td>{ex.yrShort} {r.year}{r.crossedBreakeven ? ' ★' : ''}</td>
+              <td>{fmtNumLoc(r.kwh)} kWh</td>
+              <td>+{fmtMoneyLoc(Math.round(r.savingsLocal), initResult.currency.code)}</td>
+              <td>{fmtSignedMoneyLoc(r.cumulativeLocal, initResult.currency.code)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="wr-modal-alert">
+      <form class="wr-alert-form" data-wr-alert-form="modal" novalidate>
+        <input
+          type="email"
+          id="wr-alert-email-modal"
+          name="alert_email"
+          class="wr-alert-input"
+          placeholder={ex.alertPlaceholder}
+          aria-label={ex.alertLabel}
+          autocomplete="email"
+          required
+        />
+        <button type="submit" class="wr-alert-btn spring-press">{ex.alertBtn}</button>
+        <span class="wr-alert-msg" data-wr-alert-msg aria-live="polite"></span>
+      </form>
+    </div>
+
+    <div class="wr-modal-actions">
+      <span class="wr-copy-feedback" id="wr-modal-feedback">
+        {initResult.system.batteryKwh > 0 ? ex.agingNoteBat : ex.agingNote}
+      </span>
+      <div class="wr-modal-btns">
+        <button type="button" class="wr-btn-secondary spring-press" id="wr-modal-print-btn">{ui.printBtn}</button>
+        <button type="button" class="wr-btn-secondary spring-press" id="wr-modal-png-btn">{ex.savePngBtn}</button>
+        <button type="button" class="wr-btn-secondary spring-press" id="wr-modal-csv-btn">{ui.downloadCsvBtn}</button>
+        <button type="button" class="wr-cta-primary spring-press" id="wr-modal-copy-btn">{ui.copySummaryBtn}</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="wr-app-data" set:html={JSON.stringify(clientPayload).replace(/</g, '\\u003c')} />
+
+<script is:inline>
+  (function () {
+    'use strict';
+
+    var dataEl = document.getElementById('wr-app-data');
+    if (!dataEl) return;
+    var DATA;
+    try {
+      DATA = JSON.parse(dataEl.textContent || '{}');
+    } catch (e) {
+      return;
+    }
+
+    var LOCALE = DATA.locale || 'en';
+    var INTL_LOC = DATA.intlLoc || 'en-US';
+    var UI = DATA.ui;
+    var EX = DATA.ex;
+    var CURRENCIES = DATA.currencies;
+    var MONTHS = DATA.months;
+    var SEASON_CURVES = DATA.seasonCurves;
+    var ORIENTATIONS = DATA.orientations;
+    var BRAND_MODELS = DATA.brandModels || [];
+
+    var SYSTEMS_MAP = {};
+    DATA.systems.forEach(function (s) { SYSTEMS_MAP[s.key] = s; });
+    var CITIES_MAP = {};
+    DATA.cities.forEach(function (c) { CITIES_MAP[c.slug] = c; });
+    var PRESETS_MAP = {};
+    (DATA.presets || []).forEach(function (p) { PRESETS_MAP[p.id] = p; });
+    var BRAND_MODELS_MAP = {};
+    BRAND_MODELS.forEach(function (b) { BRAND_MODELS_MAP[b.slug] = b; });
+
+    var state = {
+      citySlug: DATA.initial.citySlug,
+      systemKey: DATA.initial.systemKey,
+      orientation: DATA.initial.orientation,
+      currency: DATA.initial.currency,
+      tariff: DATA.initial.tariff,
+      daytimeUsagePct: DATA.initial.daytimeUsagePct,
+      shadingLossPct: DATA.initial.shadingLossPct || 0,
+      subsidyLocal: DATA.initial.subsidyLocal || 0,
+      inflationOn: DATA.initial.inflationOn,
+      customCostLocal: 0,
+      activeMonth: DATA.initial.activeMonth,
+      activePresetId: ''
+    };
+    var hasUserInteracted = false;
+
+    var els = {
+      presetBtns: document.querySelectorAll('[data-wr-preset]'),
+      citySelect: document.getElementById('wr-city-select'),
+      cityChips: document.querySelectorAll('[data-wr-city-chip]'),
+      currBtns: document.querySelectorAll('[data-wr-currency]'),
+      sysBtns: document.querySelectorAll('[data-wr-system]'),
+      orientBtns: document.querySelectorAll('[data-wr-orient]'),
+      shadeBtns: document.querySelectorAll('[data-wr-shade]'),
+      shadeReadout: document.getElementById('wr-shade-readout'),
+      subsidyBtns: document.querySelectorAll('[data-wr-subsidy-idx]'),
+      subsidyReadout: document.getElementById('wr-subsidy-readout'),
+      upfrontPill: document.getElementById('wr-upfront-pill'),
+      customToggle: document.getElementById('wr-custom-toggle'),
+      customRow: document.getElementById('wr-custom-row'),
+      customSymbol: document.getElementById('wr-custom-symbol'),
+      customInput: document.getElementById('wr-custom-cost'),
+      customReset: document.getElementById('wr-custom-reset'),
+      tariffSlider: document.getElementById('wr-tariff-slider'),
+      tariffReadout: document.getElementById('wr-tariff-readout'),
+      tariffMin: document.getElementById('wr-tariff-min'),
+      tariffMax: document.getElementById('wr-tariff-max'),
+      orientReadout: document.getElementById('wr-orient-readout'),
+      usageSlider: document.getElementById('wr-usage-slider'),
+      usageReadout: document.getElementById('wr-usage-readout'),
+      usageHint: document.getElementById('wr-usage-hint'),
+      selfUseNote: document.getElementById('wr-self-use-note'),
+      legalNote: document.getElementById('wr-legal-note'),
+      inflationToggle: document.getElementById('wr-inflation-toggle'),
+      paybackNum: document.getElementById('wr-payback-num'),
+      breakevenDate: document.getElementById('wr-breakeven-date'),
+      freeYearsLabel: document.getElementById('wr-free-years-label'),
+      timelinePayback: document.getElementById('wr-timeline-payback'),
+      annualSavings: document.getElementById('wr-annual-savings'),
+      monthlyAvg: document.getElementById('wr-monthly-avg'),
+      tenYearNet: document.getElementById('wr-ten-year-net'),
+      roiMultiple: document.getElementById('wr-roi-multiple'),
+      annualKwh: document.getElementById('wr-annual-kwh'),
+      peakMonthSub: document.getElementById('wr-peak-month-sub'),
+      co2Kg: document.getElementById('wr-co2-kg'),
+      co2Trees: document.getElementById('wr-co2-trees'),
+      verdictBadge: document.getElementById('wr-verdict-badge'),
+      verdictCopy: document.getElementById('wr-verdict-copy'),
+      batSwitchBtn: document.getElementById('wr-bat-switch-btn'),
+      vmExtraCost: document.getElementById('wr-vm-extra-cost'),
+      vmExtraSave: document.getElementById('wr-vm-extra-save'),
+      vmMarginal: document.getElementById('wr-vm-marginal'),
+      vmBare: document.getElementById('wr-vm-bare'),
+      verdictRec: document.getElementById('wr-verdict-rec'),
+      verdictRecTag: document.getElementById('wr-verdict-rec-tag'),
+      verdictRecPrice: document.getElementById('wr-verdict-rec-price'),
+      verdictRecTitle: document.getElementById('wr-verdict-rec-title'),
+      verdictRecSub: document.getElementById('wr-verdict-rec-sub'),
+      verdictRecCta: document.getElementById('wr-verdict-rec-cta'),
+      verdictRecCmp: document.getElementById('wr-verdict-rec-cmp'),
+      mathLine1: document.getElementById('wr-math-line-1'),
+      mathLine2: document.getElementById('wr-math-line-2'),
+      mathLine3: document.getElementById('wr-math-line-3'),
+      mathLine4: document.getElementById('wr-math-line-4'),
+      roiRows: document.getElementById('wr-roi-rows'),
+      alertForms: document.querySelectorAll('[data-wr-alert-form]'),
+      barsStage: document.getElementById('wr-bars-stage'),
+      avgLine: document.getElementById('wr-avg-line'),
+      avgLabel: document.getElementById('wr-avg-label'),
+      inspMonthName: document.getElementById('wr-insp-month-name'),
+      inspMonthKwh: document.getElementById('wr-insp-month-kwh'),
+      inspMonthCredit: document.getElementById('wr-insp-month-credit'),
+      openLedgerBtn: document.getElementById('wr-open-ledger-btn'),
+      quickCsvBtn: document.getElementById('wr-quick-csv-btn'),
+      quickPngBtn: document.getElementById('wr-quick-png-btn'),
+      quickShareBtn: document.getElementById('wr-quick-share-btn'),
+      quickCopyBtn: document.getElementById('wr-quick-copy-btn'),
+      actionFeedback: document.getElementById('wr-action-feedback'),
+      ledgerModal: document.getElementById('wr-ledger-modal'),
+      closeLedgerBtn: document.getElementById('wr-close-ledger-btn'),
+      ledgerSubtitle: document.getElementById('wr-ledger-subtitle'),
+      ledgerTbody: document.getElementById('wr-ledger-tbody'),
+      modalFeedback: document.getElementById('wr-modal-feedback'),
+      modalCopyBtn: document.getElementById('wr-modal-copy-btn'),
+      modalCsvBtn: document.getElementById('wr-modal-csv-btn'),
+      modalPngBtn: document.getElementById('wr-modal-png-btn'),
+      modalPrintBtn: document.getElementById('wr-modal-print-btn')
+    };
+
+    function safeCopyText(text) {
+      return new Promise(function (resolve) {
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).then(function () { resolve(true); }, function () {
+              resolve(fallbackCopy(text));
+            });
+            return;
+          }
+        } catch (e) {}
+        resolve(fallbackCopy(text));
+      });
+    }
+
+    function fallbackCopy(text) {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        document.body.removeChild(ta);
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function firePreviewOnce(trigger) {
+      try {
+        if (window.__wrPreviewSent) return;
+        window.__wrPreviewSent = true;
+        fetch('/api/track', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            event: 'preview',
+            path: location.pathname,
+            meta: {
+              trigger: trigger,
+              locale: LOCALE,
+              city: state.citySlug,
+              system: state.systemKey,
+              currency: state.currency
+            }
+          })
+        }).catch(function () {});
+      } catch (e) {}
+    }
+
+    function fmtNum(val, maxFrac, minFrac) {
+      var mx = typeof maxFrac === 'number' ? maxFrac : 0;
+      var mn = typeof minFrac === 'number' ? minFrac : mx;
+      try {
+        return new Intl.NumberFormat(INTL_LOC, {
+          minimumFractionDigits: mn,
+          maximumFractionDigits: mx
+        }).format(Number(val)).replace(/[\u202f\u00a0]/g, ' ');
+      } catch (e) {
+        return Number(val).toFixed(mx);
+      }
+    }
+
+    function fmtMoney(amount, code, decimals) {
+      var spec = CURRENCIES[code] || CURRENCIES.EUR;
+      var dec = typeof decimals === 'number' ? decimals : 0;
+      var formatted = fmtNum(Math.abs(amount), dec, dec);
+      var sign = amount < 0 ? '-' : '';
+      if (code === 'EUR' && LOCALE === 'fr') return sign + formatted + ' €';
+      return sign + spec.symbol + formatted;
+    }
+
+    function fmtSignedMoney(amount, code) {
+      var rounded = Math.round(amount);
+      return (rounded >= 0 ? '+' : '') + fmtMoney(rounded, code, 0);
+    }
+
+    function fmtTariff(tariff, code) {
+      var spec = CURRENCIES[code] || CURRENCIES.EUR;
+      var formatted = fmtNum(Number(tariff), spec.decimals, spec.decimals);
+      if ((LOCALE === 'de' || LOCALE === 'fr') && code === 'EUR') return formatted + ' €/kWh';
+      return spec.symbol + formatted + '/kWh';
+    }
+
+    function fmtTariffBound(val, code) {
+      var spec = CURRENCIES[code] || CURRENCIES.EUR;
+      var formatted = fmtNum(Number(val), spec.decimals, spec.decimals);
+      if ((LOCALE === 'de' || LOCALE === 'fr') && code === 'EUR') return formatted + ' €';
+      return spec.symbol + formatted;
+    }
+
+    function getRegionalSlug(brandSlug, city) {
+      var cc = city ? city.countryCode : '';
+      var isDe = cc === 'DE' || cc === 'AT' || cc === 'CH' || (LOCALE === 'de' && cc !== 'FR' && cc !== 'JP' && cc !== 'US');
+      var isFr = !isDe && (cc === 'FR' || (LOCALE === 'fr' && cc !== 'JP' && cc !== 'US'));
+      var isJp = !isDe && !isFr && (cc === 'JP' || LOCALE === 'ja');
+      if (isDe) {
+        if (brandSlug === 'anker-solix') return 'anker-solix-de';
+        if (brandSlug === 'ecoflow') return 'ecoflow-de';
+        if (brandSlug === 'zendure') return 'zendure-de';
+        if (brandSlug === 'bluetti') return 'bluetti-de';
+        return 'jackery';
+      }
+      if (isFr) {
+        if (brandSlug === 'anker-solix') return 'anker-solix-fr';
+        if (brandSlug === 'ecoflow') return 'ecoflow-fr';
+        if (brandSlug === 'zendure') return 'zendure-fr';
+        if (brandSlug === 'bluetti') return 'bluetti-fr';
+        return 'jackery';
+      }
+      if (isJp) {
+        if (brandSlug === 'jackery') return 'jackery-jp';
+        if (brandSlug === 'ecoflow') return 'ecoflow-jp';
+        if (brandSlug === 'bluetti') return 'bluetti-jp';
+        return brandSlug;
+      }
+      return brandSlug;
+    }
+
+    function getUsageHint(pct) {
+      if (pct < 40) return UI.usageLabels[0];
+      if (pct < 60) return UI.usageLabels[1];
+      if (pct < 80) return UI.usageLabels[2];
+      return UI.usageLabels[3];
+    }
+
+    function calcCore(city, dcWatts, acLimitWatts, batteryKwh, exportRateEur, costEur, customCostLocal, orientation, currency, tariffLocal, daytimeUsagePct, inflationOn, shadingLossPct, subsidyLocal) {
+      var fx = currency.rateFromEur;
+      var grossUpfront = customCostLocal && customCostLocal > 0 ? Math.round(customCostLocal) : Math.round(costEur * fx);
+      var upfrontCostLocal = Math.max(50, grossUpfront - Math.max(0, Math.round(subsidyLocal || 0)));
+      var shadeFactor = Math.max(0.5, Math.min(1, 1 - Math.max(0, Math.min(45, shadingLossPct || 0)) / 100));
+      var kwp = dcWatts / 1000;
+      var grossAnnualKwh = kwp * city.yieldPerKwp * orientation.yieldFactor * shadeFactor;
+
+      var dcAcRatio = dcWatts / Math.max(1, acLimitWatts);
+      var rawClipLoss = 0;
+      if (dcAcRatio > 1.15) {
+        rawClipLoss = Math.min(0.18, (dcAcRatio - 1.15) * 0.085 * orientation.clippingFactor);
+        if (batteryKwh > 0) {
+          rawClipLoss *= 0.3;
+        }
+      }
+      var netAnnualKwh = grossAnnualKwh * (1 - rawClipLoss);
+
+      var sizeSelfUseShift =
+        dcWatts <= 500 ? 22 : dcWatts <= 950 ? 10 : dcWatts <= 1850 ? -4 : dcWatts <= 2500 ? -10 : -22;
+      var baseSelfUsePct = Math.max(24, Math.min(92, daytimeUsagePct + sizeSelfUseShift + orientation.selfUseShift));
+
+      var effectiveSelfUsePct = baseSelfUsePct;
+      if (batteryKwh > 0) {
+        var surplusShare = Math.max(0, 100 - baseSelfUsePct);
+        var captureFraction = Math.min(0.82, (batteryKwh / Math.max(0.6, kwp * 1.45)) * 0.58);
+        var recoveredPct = surplusShare * captureFraction * 0.88;
+        effectiveSelfUsePct = Math.min(95, baseSelfUsePct + recoveredPct);
+      }
+
+      var effSelfUse = effectiveSelfUsePct / 100;
+      var exportRateLocal = exportRateEur * fx;
+      var blendedValue = effSelfUse * tariffLocal + (1 - effSelfUse) * exportRateLocal;
+      var year1SavingsLocal = netAnnualKwh * blendedValue;
+
+      var inflationRate = inflationOn ? 0.025 : 0;
+      var degRate = batteryKwh > 0 ? 0.0085 : 0.005;
+      var cumulative = -upfrontCostLocal;
+      var paybackYears = null;
+      var rows = [];
+      var tenYearNetLocal = 0;
+
+      for (var y = 1; y <= 15; y++) {
+        var kwhY = netAnnualKwh * Math.pow(1 - degRate, y - 1);
+        var savingsY = year1SavingsLocal * Math.pow(1 - degRate, y - 1) * Math.pow(1 + inflationRate, y - 1);
+        var prevCum = cumulative;
+        cumulative += savingsY;
+        var crossed = false;
+        if (paybackYears === null && cumulative >= 0) {
+          var frac = Math.max(0, Math.min(1, -prevCum / Math.max(1, savingsY)));
+          paybackYears = (y - 1) + frac;
+          crossed = true;
+        }
+        if (y === 10) tenYearNetLocal = cumulative;
+        if (y <= 10) {
+          rows.push({
+            year: y,
+            kwh: Math.round(kwhY),
+            savingsLocal: savingsY,
+            cumulativeLocal: cumulative,
+            crossedBreakeven: crossed
+          });
+        }
+      }
+
+      if (paybackYears === null) {
+        paybackYears = upfrontCostLocal / Math.max(1, year1SavingsLocal);
+      }
+
+      return {
+        grossUpfrontLocal: grossUpfront,
+        upfrontCostLocal: upfrontCostLocal,
+        grossAnnualKwh: grossAnnualKwh,
+        clippingLossPct: Math.round(rawClipLoss * 1000) / 10,
+        netAnnualKwh: netAnnualKwh,
+        effectiveSelfUsePct: Math.round(effectiveSelfUsePct),
+        blendedValue: blendedValue,
+        year1SavingsLocal: year1SavingsLocal,
+        paybackYears: paybackYears,
+        tenYearNetLocal: tenYearNetLocal,
+        fifteenYearNetLocal: cumulative,
+        rows: rows
+      };
+    }
+
+    function computeModel() {
+      var city = CITIES_MAP[state.citySlug] || CITIES_MAP.berlin;
+      var system = SYSTEMS_MAP[state.systemKey] || SYSTEMS_MAP.balcony2000_bat32;
+      var orientation = ORIENTATIONS[state.orientation] || ORIENTATIONS.south;
+      var currency = CURRENCIES[state.currency] || CURRENCIES.EUR;
+      var tariffLocal = Number(state.tariff) > 0 ? Number(state.tariff) : city.defaultTariff;
+      var daytimeUsagePct = Math.max(25, Math.min(95, Math.round(state.daytimeUsagePct)));
+
+      var shadingLossPct = Math.max(0, Math.min(45, Math.round(state.shadingLossPct || 0)));
+      var subsidyLocal = Math.max(0, Math.round(state.subsidyLocal || 0));
+
+      var main = calcCore(
+        city,
+        system.dcWatts,
+        system.acLimitWatts,
+        system.batteryKwh,
+        system.exportRateEur,
+        system.baseCostEur,
+        state.customCostLocal > 0 ? state.customCostLocal : undefined,
+        orientation,
+        currency,
+        tariffLocal,
+        daytimeUsagePct,
+        state.inflationOn,
+        shadingLossPct,
+        subsidyLocal
+      );
+
+      // 1:1 aligned bare comparison matching solar-data.ts & Switch to bare panels button
+      var bareMatchKey =
+        system.key === 'balcony2000_bat32'
+          ? 'balcony1600'
+          : system.key === 'balcony800_bat16'
+            ? 'balcony800'
+            : system.key === 'portable1000'
+              ? 'balcony800'
+              : system.key;
+      var batteryComparison;
+      if (system.batteryKwh > 0) {
+        var bareSys = SYSTEMS_MAP[bareMatchKey] || system;
+        var compareDcWatts = system.key === 'portable1000' ? system.dcWatts : bareSys.dcWatts;
+        var compareCostEur = system.key === 'portable1000' ? system.noBatteryCostEur : bareSys.baseCostEur;
+        var noBat = calcCore(
+          city,
+          compareDcWatts,
+          bareSys.acLimitWatts,
+          0,
+          bareSys.exportRateEur,
+          compareCostEur,
+          undefined,
+          orientation,
+          currency,
+          tariffLocal,
+          daytimeUsagePct,
+          state.inflationOn,
+          shadingLossPct,
+          Math.min(subsidyLocal, Math.round(compareCostEur * currency.rateFromEur * 0.5))
+        );
+        var extraCostLocal = Math.max(1, main.upfrontCostLocal - noBat.upfrontCostLocal);
+        var extraAnnualSavingsLocal = Math.max(0, main.year1SavingsLocal - noBat.year1SavingsLocal);
+        var marginalPaybackYears = extraAnnualSavingsLocal > 1 ? extraCostLocal / extraAnnualSavingsLocal : 25;
+        var tenYearDeltaLocal = main.tenYearNetLocal - noBat.tenYearNetLocal;
+        var verdict =
+          marginalPaybackYears <= 6.2 && tenYearDeltaLocal > 0
+            ? 'worth-it'
+            : marginalPaybackYears <= 8.8
+              ? 'borderline'
+              : 'skip-battery';
+
+        batteryComparison = {
+          hasBattery: true,
+          verdict: verdict,
+          extraCostLocal: extraCostLocal,
+          extraAnnualSavingsLocal: extraAnnualSavingsLocal,
+          marginalPaybackYears: Math.round(marginalPaybackYears * 10) / 10,
+          noBatteryPaybackYears: Math.round(noBat.paybackYears * 10) / 10,
+          noBatteryTenYearNetLocal: Math.round(noBat.tenYearNetLocal),
+          tenYearDeltaLocal: Math.round(tenYearDeltaLocal)
+        };
+      } else {
+        batteryComparison = {
+          hasBattery: false,
+          verdict: 'no-battery',
+          extraCostLocal: 0,
+          extraAnnualSavingsLocal: 0,
+          marginalPaybackYears: 0,
+          noBatteryPaybackYears: Math.round(main.paybackYears * 10) / 10,
+          noBatteryTenYearNetLocal: Math.round(main.tenYearNetLocal),
+          tenYearDeltaLocal: 0
+        };
+      }
+
+      var shares = SEASON_CURVES[city.seasonProfile] || SEASON_CURVES.central_eu;
+      var peakMonthIdx = 5;
+      var maxMonthKwh = 0;
+      var monthly = MONTHS.map(function (m, i) {
+        var kwh = main.netAnnualKwh * shares[i];
+        if (kwh > maxMonthKwh) {
+          maxMonthKwh = kwh;
+          peakMonthIdx = i;
+        }
+        return {
+          idx: i,
+          short: m.short[LOCALE],
+          full: m.full[LOCALE],
+          season: m.season,
+          kwh: kwh,
+          creditLocal: kwh * main.blendedValue
+        };
+      });
+
+      var co2KgPerYear = main.netAnnualKwh * city.co2KgPerKwh;
+      var roiMultiple10Yr = (main.tenYearNetLocal + main.upfrontCostLocal) / Math.max(1, main.upfrontCostLocal);
+
+      return {
+        city: city,
+        system: system,
+        orientation: orientation,
+        currency: currency,
+        tariffLocal: tariffLocal,
+        daytimeUsagePct: daytimeUsagePct,
+        shadingLossPct: shadingLossPct,
+        subsidyLocal: subsidyLocal,
+        grossUpfrontLocal: main.grossUpfrontLocal,
+        upfrontCostLocal: main.upfrontCostLocal,
+        grossAnnualKwh: Math.round(main.grossAnnualKwh),
+        clippingLossPct: main.clippingLossPct,
+        netAnnualKwh: Math.round(main.netAnnualKwh),
+        effectiveSelfUsePct: main.effectiveSelfUsePct,
+        year1SavingsLocal: main.year1SavingsLocal,
+        paybackYears: Math.round(main.paybackYears * 10) / 10,
+        tenYearNetLocal: Math.round(main.tenYearNetLocal),
+        roiMultiple10Yr: Math.round(roiMultiple10Yr * 10) / 10,
+        co2KgPerYear: Math.round(co2KgPerYear),
+        treesEquivalent: Math.max(1, Math.round(co2KgPerYear / 22)),
+        monthly: monthly,
+        peakMonthIdx: peakMonthIdx,
+        maxMonthKwh: maxMonthKwh,
+        rows: main.rows,
+        batteryComparison: batteryComparison
+      };
+    }
+
+    function computeBreakEvenDate(paybackYears) {
+      var now = new Date();
+      var monthsToAdd = Math.round(paybackYears * 12);
+      var target = new Date(now.getFullYear(), now.getMonth() + monthsToAdd, 1);
+      var mShort = MONTHS[target.getMonth()].short[LOCALE];
+      if (LOCALE === 'ja') return target.getFullYear() + '年' + mShort;
+      return mShort + ' ' + target.getFullYear();
+    }
+
+    function updateSliderFill(el) {
+      if (!el) return;
+      var min = parseFloat(el.min);
+      var max = parseFloat(el.max);
+      var val = parseFloat(el.value);
+      var pct = max > min ? ((val - min) / (max - min)) * 100 : 50;
+      el.style.setProperty('--pct', Math.max(0, Math.min(100, pct)).toFixed(1) + '%');
+    }
+
+    function syncTariffBoundsForCurrency(newCurrCode, convertTariff, oldCurrCode) {
+      var spec = CURRENCIES[newCurrCode] || CURRENCIES.EUR;
+      if (convertTariff && oldCurrCode && CURRENCIES[oldCurrCode]) {
+        var oldSpec = CURRENCIES[oldCurrCode];
+        var eurVal = state.tariff / oldSpec.rateFromEur;
+        state.tariff = Number((eurVal * spec.rateFromEur).toFixed(spec.decimals));
+      }
+      if (state.tariff < spec.tariffMin) state.tariff = spec.tariffMin;
+      if (state.tariff > spec.tariffMax) state.tariff = spec.tariffMax;
+
+      els.tariffSlider.min = String(spec.tariffMin);
+      els.tariffSlider.max = String(spec.tariffMax);
+      els.tariffSlider.step = String(spec.tariffStep);
+      els.tariffSlider.value = String(state.tariff);
+      els.tariffMin.textContent = fmtTariffBound(spec.tariffMin, spec.code);
+      els.tariffMax.textContent = fmtTariffBound(spec.tariffMax, spec.code);
+      if (els.customSymbol) els.customSymbol.textContent = spec.symbol;
+      updateSliderFill(els.tariffSlider);
+    }
+
+    function syncSystemPrices() {
+      var spec = CURRENCIES[state.currency] || CURRENCIES.EUR;
+      var priceEls = document.querySelectorAll('[data-wr-price]');
+      priceEls.forEach(function (el) {
+        var key = el.getAttribute('data-wr-price');
+        var sys = SYSTEMS_MAP[key];
+        if (!sys) return;
+        el.textContent = fmtMoney(Math.round(sys.baseCostEur * spec.rateFromEur), spec.code, 0);
+      });
+    }
+
+    function getSubsidyTiers(code) {
+      if (code === 'JPY') {
+        return [
+          { val: 0, label: '¥0' },
+          { val: 15000, label: '¥15k' },
+          { val: 30000, label: '¥30k' }
+        ];
+      }
+      if (code === 'EUR' && LOCALE === 'fr') {
+        return [
+          { val: 0, label: '0 €' },
+          { val: 100, label: '100 €' },
+          { val: 250, label: '250 €' }
+        ];
+      }
+      var sym = (CURRENCIES[code] || CURRENCIES.EUR).symbol;
+      return [
+        { val: 0, label: sym + '0' },
+        { val: 100, label: sym + '100' },
+        { val: 250, label: sym + '250' }
+      ];
+    }
+
+    function syncSubsidyButtons() {
+      var tiers = getSubsidyTiers(state.currency);
+      els.subsidyBtns.forEach(function (btn, idx) {
+        var t = tiers[idx] || tiers[0];
+        btn.setAttribute('data-wr-subsidy-val', String(t.val));
+        btn.textContent = t.label;
+        var active = Math.round(state.subsidyLocal) === t.val;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      if (els.subsidyReadout) {
+        els.subsidyReadout.textContent = state.subsidyLocal > 0 ? '-' + fmtMoney(state.subsidyLocal, state.currency, 0) : tiers[0].label;
+      }
+    }
+
+    function computeVerdictRec(model) {
+      var cc = model.city.countryCode;
+      var verdict = model.batteryComparison.verdict;
+      var isBare = verdict === 'skip-battery' || verdict === 'no-battery';
+      var isDe = cc === 'DE' || cc === 'AT' || cc === 'CH' || (LOCALE === 'de' && cc !== 'FR' && cc !== 'JP' && cc !== 'US');
+      var isFr = !isDe && (cc === 'FR' || (LOCALE === 'fr' && cc !== 'JP' && cc !== 'US'));
+      var isJp = !isDe && !isFr && (cc === 'JP' || LOCALE === 'ja');
+
+      if (!isBare) {
+        if (isDe) {
+          return {
+            isBare: false,
+            tag: EX.recLabelBat,
+            title: 'Anker SOLIX Solarbank 2/3 Pro',
+            price: '€1.099–€1.899',
+            sub: '4 MPPT · IP65 · Shelly Pro 3EM (Solarpaket I)',
+            slug: 'anker-solix-de',
+            pos: 'verdict_de',
+            ctaLabel: 'Anker SOLIX DE →',
+            compareHref: '/de/vergleich/anker-solix-vs-zendure/'
+          };
+        }
+        if (isFr) {
+          return {
+            isBare: false,
+            tag: EX.recLabelBat,
+            title: 'Anker SOLIX Solarbank',
+            price: '1 099 €–1 899 €',
+            sub: '4 MPPT · IP65 · Kit Solaire Plug & Play',
+            slug: 'anker-solix-fr',
+            pos: 'verdict_fr',
+            ctaLabel: 'Anker SOLIX FR →',
+            compareHref: '/fr/comparatif/anker-solix-vs-zendure/'
+          };
+        }
+        if (isJp) {
+          return {
+            isBare: false,
+            tag: EX.recLabelBat,
+            title: 'Jackery 1000 New + SolarSaga',
+            price: '¥139,800〜',
+            sub: '静音30dB未満 · 日本100V・防災＆在宅ワーク',
+            slug: 'jackery-jp',
+            pos: 'verdict_ja',
+            ctaLabel: 'Jackery 日本公式 →',
+            compareHref: '/ja/compare/jackery-vs-ecoflow/'
+          };
+        }
+        if (cc === 'US' || model.system.key === 'portable1000') {
+          return {
+            isBare: false,
+            tag: EX.recLabelBat,
+            title: 'EcoFlow DELTA / STREAM',
+            price: '$949–$1,799',
+            sub: 'Smart load shifting · Portable backup & balcony',
+            slug: 'ecoflow',
+            pos: 'verdict_en',
+            ctaLabel: 'Check EcoFlow →',
+            compareHref: '/compare/ecoflow-vs-jackery/'
+          };
+        }
+        return {
+          isBare: false,
+          tag: EX.recLabelBat,
+          title: 'Anker SOLIX Solarbank',
+          price: '€1,099–€1,899',
+          sub: '4 MPPT · IP65 · Built-in 800W inverter & Shelly 3EM',
+          slug: 'anker-solix',
+          pos: 'verdict_en',
+          ctaLabel: 'Check Anker SOLIX →',
+          compareHref: '/compare/anker-solix-vs-ecoflow/'
+        };
+      }
+
+      if (isDe) {
+        return {
+          isBare: true,
+          tag: EX.recLabelBare,
+          title: 'EcoFlow / Anker 800W Kits (DE)',
+          price: '€390–€899',
+          sub: EX.bareCallout,
+          slug: 'ecoflow-de',
+          pos: 'verdict_bare',
+          ctaLabel: 'EcoFlow DE →',
+          compareHref: '/de/vergleich/anker-solix-vs-ecoflow/'
+        };
+      }
+      if (isFr) {
+        return {
+          isBare: true,
+          tag: EX.recLabelBare,
+          title: 'Kits 800W EcoFlow / Anker (FR)',
+          price: '390 €–899 €',
+          sub: EX.bareCallout,
+          slug: 'ecoflow-fr',
+          pos: 'verdict_bare',
+          ctaLabel: 'EcoFlow FR →',
+          compareHref: '/fr/comparatif/anker-solix-vs-ecoflow/'
+        };
+      }
+      if (isJp) {
+        return {
+          isBare: true,
+          tag: EX.recLabelBare,
+          title: 'EcoFlow / Jackery 節電・防災モデル',
+          price: '¥139,800〜',
+          sub: EX.bareCallout,
+          slug: 'ecoflow-jp',
+          pos: 'verdict_bare',
+          ctaLabel: 'EcoFlow 日本公式 →',
+          compareHref: '/ja/compare/jackery-vs-ecoflow/'
+        };
+      }
+      return {
+        isBare: true,
+        tag: EX.recLabelBare,
+        title: 'EcoFlow / Anker 800W Starter Kits',
+        price: '€390–€899',
+        sub: EX.bareCallout,
+        slug: 'ecoflow',
+        pos: 'verdict_bare',
+        ctaLabel: 'Check EcoFlow →',
+        compareHref: '/compare/anker-solix-vs-ecoflow/'
+      };
+    }
+
+    function updateVerdictRecommendation(model) {
+      if (!els.verdictRec) return;
+      var rec = computeVerdictRec(model);
+      els.verdictRec.classList.toggle('is-bare', rec.isBare);
+      if (els.verdictRecTag) els.verdictRecTag.textContent = rec.tag;
+      if (els.verdictRecPrice) els.verdictRecPrice.textContent = rec.price;
+      if (els.verdictRecTitle) els.verdictRecTitle.textContent = rec.title;
+      if (els.verdictRecSub) els.verdictRecSub.textContent = rec.sub;
+      if (els.verdictRecCta) {
+        var goUrl = '/' + 'api/go?p=' + encodeURIComponent(rec.slug) + '&pos=' + encodeURIComponent(rec.pos);
+        els.verdictRecCta.setAttribute('href', goUrl);
+        els.verdictRecCta.textContent = rec.ctaLabel;
+      }
+      if (els.verdictRecCmp) {
+        els.verdictRecCmp.setAttribute('href', rec.compareHref);
+      }
+    }
+
+    function syncUrlState(force) {
+      if (!force && !hasUserInteracted) return;
+      try {
+        var u = new URL(window.location.href);
+        var isEmbed = u.searchParams.get('embed') === '1';
+        var next = new URLSearchParams();
+        if (isEmbed) next.set('embed', '1');
+        next.set('city', state.citySlug);
+        next.set('system', state.systemKey);
+        next.set('orient', state.orientation);
+        next.set('currency', state.currency);
+        next.set('tariff', String(state.tariff));
+        next.set('usage', String(state.daytimeUsagePct));
+        if (state.shadingLossPct > 0) next.set('shade', String(state.shadingLossPct));
+        if (state.subsidyLocal > 0) next.set('subsidy', String(Math.round(state.subsidyLocal)));
+        history.replaceState(null, '', u.pathname + '?' + next.toString() + (u.hash || ''));
+      } catch (e) {}
+    }
+
+    var lastModel = null;
+
+    function renderMonthInspector(model) {
+      var m = model.monthly[state.activeMonth] || model.monthly[model.peakMonthIdx];
+      els.inspMonthName.textContent = m.full;
+      els.inspMonthKwh.textContent = fmtNum(Math.round(m.kwh), 0, 0) + ' kWh';
+      els.inspMonthCredit.textContent = '+' + fmtMoney(m.creditLocal, model.currency.code, model.currency.decimals);
+    }
+
+    function renderFormulaDrawer(model) {
+      var code = model.currency.code;
+      var kwp = model.system.dcWatts / 1000;
+      var orientPct = Math.round(model.orientation.yieldFactor * 100);
+      var shadePct = 100 - model.shadingLossPct;
+      var degPct = model.system.batteryKwh > 0 ? 0.85 : 0.5;
+      var inflLabel = state.inflationOn ? UI.inflationBtn : EX.mathFlatTariff;
+      var exportSuffix = model.system.exportRateEur > 0 ? ' + export' : '';
+      if (els.mathLine1) {
+        els.mathLine1.textContent =
+          fmtNum(model.city.yieldPerKwp, 0, 0) + ' kWh/kWp × ' +
+          fmtNum(kwp, 2, 1) + ' kWp × ' + orientPct + '% × ' + shadePct + '% = ' +
+          fmtNum(model.grossAnnualKwh, 0, 0) + ' kWh';
+      }
+      if (els.mathLine2) {
+        els.mathLine2.textContent =
+          fmtNum(model.grossAnnualKwh, 0, 0) + ' kWh × (1 − ' +
+          fmtNum(model.clippingLossPct, 1, 0) + '%) = ' +
+          fmtNum(model.netAnnualKwh, 0, 0) + ' ' + EX.kwhPerYrUnit;
+      }
+      if (els.mathLine3) {
+        els.mathLine3.textContent =
+          fmtNum(model.netAnnualKwh, 0, 0) + ' kWh × ' +
+          model.effectiveSelfUsePct + '% ' + EX.mathSelfUseWord + ' × ' +
+          fmtTariff(model.tariffLocal, code) + exportSuffix + ' = ' +
+          fmtMoney(Math.round(model.year1SavingsLocal), code, 0) + EX.perYrCompact;
+      }
+      if (els.mathLine4) {
+        els.mathLine4.textContent =
+          '(' + fmtMoney(model.grossUpfrontLocal, code, 0) + ' − ' +
+          fmtMoney(model.subsidyLocal, code, 0) + ' ' + EX.mathRebateWord + ') · ' +
+          fmtNum(degPct, degPct === 0.85 ? 2 : 1, degPct === 0.85 ? 2 : 1) + '%' + EX.perYrCompact + ' ' + EX.mathAgingWord + ' · ' +
+          inflLabel;
+      }
+    }
+
+    function renderRoiBoard(model) {
+      if (!els.roiRows) return;
+      var cc = model.city.countryCode;
+      var slugs = model.city.slug === 'salt-lake-city'
+        ? ['bare-880', 'ecoflow-portable', 'jackery', 'bluetti']
+        : (cc === 'JP' || cc === 'US')
+          ? ['ecoflow-portable', 'jackery', 'bluetti']
+          : ['bare-880', 'zendure', 'ecoflow', 'anker-solix'];
+      var code = model.currency.code;
+      var frag = document.createDocumentFragment();
+
+      slugs.forEach(function (slug) {
+        var b = BRAND_MODELS_MAP[slug];
+        if (!b) return;
+        var res = calcCore(
+          model.city,
+          b.dcWatts,
+          b.acLimitWatts,
+          b.batteryKwh,
+          0,
+          b.costEur,
+          undefined,
+          model.orientation,
+          model.currency,
+          model.tariffLocal,
+          model.daytimeUsagePct,
+          state.inflationOn,
+          model.shadingLossPct,
+          model.subsidyLocal
+        );
+        var pbYrs = Math.round(res.paybackYears * 10) / 10;
+        var net10 = Math.round(res.tenYearNetLocal);
+
+        var row = document.createElement('div');
+        row.className = 'wr-roi-row' + (b.slug === 'bare-880' ? ' is-bare' : '');
+
+        var kitCol = document.createElement('div');
+        kitCol.className = 'wr-roi-kit';
+
+        var brandLine = document.createElement('div');
+        brandLine.className = 'wr-roi-brand-line';
+        var brandSpan = document.createElement('span');
+        brandSpan.className = 'wr-roi-brand';
+        brandSpan.textContent = b.brand;
+        var tagSpan = document.createElement('span');
+        tagSpan.className = 'wr-roi-tag';
+        tagSpan.textContent = b.tag;
+        brandLine.appendChild(brandSpan);
+        brandLine.appendChild(tagSpan);
+
+        var modelSpan = document.createElement('span');
+        modelSpan.className = 'wr-roi-model';
+        modelSpan.textContent = b.model;
+        kitCol.appendChild(brandLine);
+        kitCol.appendChild(modelSpan);
+
+        var priceSpan = document.createElement('span');
+        priceSpan.className = 'wr-roi-price tabular-nums';
+        priceSpan.textContent = fmtMoney(res.upfrontCostLocal, code, 0);
+
+        var pbSpan = document.createElement('span');
+        pbSpan.className = 'wr-roi-payback tabular-nums';
+        pbSpan.textContent = fmtNum(pbYrs, 1, 1) + ' ' + UI.yrsUnit;
+
+        var netSpan = document.createElement('span');
+        netSpan.className = 'wr-roi-net tabular-nums ' + (net10 >= 0 ? 'pos' : 'neg');
+        netSpan.textContent = fmtSignedMoney(net10, code);
+
+        var ctaCell = document.createElement('div');
+        ctaCell.className = 'wr-roi-cta-cell';
+        if (b.slug === 'bare-880') {
+          var simBtn = document.createElement('button');
+          simBtn.type = 'button';
+          simBtn.className = 'wr-roi-btn is-sim';
+          simBtn.setAttribute('data-wr-roi-bare', 'balcony800');
+          simBtn.textContent = EX.roiLoadBareBtn;
+          ctaCell.appendChild(simBtn);
+        } else {
+          var regSlug = getRegionalSlug(b.affiliateBrand || b.slug, model.city);
+          var link = document.createElement('a');
+          link.className = 'wr-roi-btn spring-press';
+          link.setAttribute('href', '/' + 'api/go?p=' + encodeURIComponent(regSlug) + '&pos=roi_board_' + encodeURIComponent(LOCALE));
+          link.setAttribute('target', '_blank');
+          link.setAttribute('rel', 'sponsored nofollow noopener');
+          link.textContent = EX.roiCheckBtn;
+          ctaCell.appendChild(link);
+        }
+
+        row.appendChild(kitCol);
+        row.appendChild(priceSpan);
+        row.appendChild(pbSpan);
+        row.appendChild(netSpan);
+        row.appendChild(ctaCell);
+        frag.appendChild(row);
+      });
+
+      els.roiRows.textContent = '';
+      els.roiRows.appendChild(frag);
+    }
+
+    function selectMonth(idx) {
+      state.activeMonth = idx;
+      var cols = els.barsStage.querySelectorAll('.wr-month-col');
+      cols.forEach(function (col, i) {
+        var isAct = i === idx;
+        col.classList.toggle('active', isAct);
+        col.setAttribute('aria-selected', isAct ? 'true' : 'false');
+      });
+      if (lastModel) renderMonthInspector(lastModel);
+    }
+
+    function renderAll() {
+      var model = computeModel();
+      lastModel = model;
+      var code = model.currency.code;
+
+      // Sync active controls
+      if (els.citySelect && els.citySelect.value !== state.citySlug) {
+        els.citySelect.value = state.citySlug;
+      }
+      els.cityChips.forEach(function (btn) {
+        var active = btn.getAttribute('data-wr-city-chip') === state.citySlug;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      els.currBtns.forEach(function (btn) {
+        var active = btn.getAttribute('data-wr-currency') === state.currency;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      els.sysBtns.forEach(function (btn) {
+        var active = btn.getAttribute('data-wr-system') === state.systemKey;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      els.orientBtns.forEach(function (btn) {
+        var active = btn.getAttribute('data-wr-orient') === state.orientation;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      els.presetBtns.forEach(function (btn) {
+        var active = btn.getAttribute('data-wr-preset') === state.activePresetId;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      els.shadeBtns.forEach(function (btn) {
+        var v = parseInt(btn.getAttribute('data-wr-shade') || '0', 10);
+        var active = v === state.shadingLossPct;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      if (els.shadeReadout) {
+        els.shadeReadout.textContent = state.shadingLossPct > 0 ? '-' + state.shadingLossPct + '%' : '0%';
+      }
+
+      syncSubsidyButtons();
+      syncSystemPrices();
+
+      // Readout pills
+      els.upfrontPill.textContent = fmtMoney(model.upfrontCostLocal, code, 0) + ' ' + UI.upfrontEst;
+      els.tariffReadout.textContent = fmtTariff(model.tariffLocal, code);
+      els.orientReadout.textContent = model.orientation.tiltNote + ' ' + EX.yieldSuffix;
+      els.usageReadout.textContent = state.daytimeUsagePct + '%';
+      els.usageHint.textContent = getUsageHint(state.daytimeUsagePct);
+      updateSliderFill(els.tariffSlider);
+      updateSliderFill(els.usageSlider);
+
+      els.selfUseNote.innerHTML =
+        EX.selfUseLabel + ': <strong>' + model.effectiveSelfUsePct + '%</strong> · ' +
+        EX.clippingLabel + ': <strong>' + fmtNum(model.clippingLossPct, 1, 0) + '%</strong>';
+      els.legalNote.textContent = EX.legalLabel + ': ' + model.city.legalLimit;
+
+      els.inflationToggle.classList.toggle('on', state.inflationOn);
+      els.inflationToggle.setAttribute('aria-pressed', state.inflationOn ? 'true' : 'false');
+
+      // Hero Card
+      els.paybackNum.textContent = fmtNum(model.paybackYears, 1, 1);
+      els.breakevenDate.textContent = computeBreakEvenDate(model.paybackYears);
+      els.co2Kg.textContent = fmtNum(model.co2KgPerYear, 0, 0) + ' kg';
+      els.co2Trees.textContent = String(model.treesEquivalent);
+
+      var barPct = Math.max(6, Math.min(100, (model.paybackYears / 10) * 100));
+      els.timelinePayback.style.width = barPct.toFixed(1) + '%';
+      if (model.paybackYears < 10) {
+        els.freeYearsLabel.textContent = fmtNum(10 - model.paybackYears, 1, 1) + ' ' + UI.pureSavingsSuffix;
+      } else {
+        els.freeYearsLabel.textContent = UI.beyond10Yr;
+      }
+
+      els.annualSavings.textContent = fmtMoney(Math.round(model.year1SavingsLocal), code, 0) + ' ' + EX.perYr;
+      els.monthlyAvg.textContent = fmtMoney(Math.round(model.year1SavingsLocal / 12), code, 0) + ' ' + UI.kpiMoAvg;
+      els.tenYearNet.textContent = fmtSignedMoney(model.tenYearNetLocal, code);
+      els.roiMultiple.textContent = fmtNum(model.roiMultiple10Yr, 1, 1) + UI.kpiRoiSuffix;
+      els.annualKwh.textContent = fmtNum(model.netAnnualKwh, 0, 0) + ' kWh';
+      var pk = model.monthly[model.peakMonthIdx];
+      els.peakMonthSub.textContent = UI.kpiPeakPrefix + ' ' + pk.short + ' ' + fmtNum(Math.round(pk.kwh), 0, 0) + ' kWh';
+
+      // Battery Verdict Card
+      var bc = model.batteryComparison;
+      els.verdictBadge.className = 'wr-verdict-badge badge-' + bc.verdict;
+      if (bc.verdict === 'worth-it') {
+        els.verdictBadge.textContent = EX.badgeWorth;
+        els.verdictCopy.textContent = UI.verdictWorth;
+      } else if (bc.verdict === 'borderline') {
+        els.verdictBadge.textContent = EX.badgeBorderline;
+        els.verdictCopy.textContent = UI.verdictBorderline;
+      } else if (bc.verdict === 'skip-battery') {
+        els.verdictBadge.textContent = EX.badgeSkip;
+        els.verdictCopy.textContent = UI.verdictSkip;
+      } else {
+        els.verdictBadge.textContent = EX.badgeNoBat;
+        els.verdictCopy.textContent = UI.verdictNoBat;
+      }
+      els.batSwitchBtn.textContent = bc.hasBattery ? EX.compareBareBtn : EX.compareBatBtn;
+      els.vmExtraCost.textContent = bc.hasBattery ? '+' + fmtMoney(bc.extraCostLocal, code, 0) : fmtMoney(0, code, 0);
+      els.vmExtraSave.textContent = bc.hasBattery ? '+' + fmtMoney(Math.round(bc.extraAnnualSavingsLocal), code, 0) + ' ' + EX.perYr : '-';
+      els.vmMarginal.textContent = bc.hasBattery
+        ? (bc.marginalPaybackYears > 15 ? '>15 ' + UI.yrsUnit : fmtNum(bc.marginalPaybackYears, 1, 1) + ' ' + UI.yrsUnit)
+        : fmtNum(bc.noBatteryPaybackYears, 1, 1) + ' ' + UI.yrsUnit;
+      els.vmBare.textContent = fmtNum(bc.noBatteryPaybackYears, 1, 1) + ' ' + UI.yrsUnit;
+      updateVerdictRecommendation(model);
+      renderFormulaDrawer(model);
+
+      // 12-Month Bars
+      var avgKwh = Math.round(model.netAnnualKwh / 12);
+      var avgPct = Math.max(16, Math.min(82, (avgKwh / Math.max(1, model.maxMonthKwh)) * 78 + 14));
+      els.avgLine.style.bottom = avgPct.toFixed(1) + '%';
+      els.avgLabel.textContent = UI.avgPrefix + ' ' + fmtNum(avgKwh, 0, 0) + ' kWh';
+
+      var cols = els.barsStage.querySelectorAll('.wr-month-col');
+      cols.forEach(function (col, idx) {
+        var m = model.monthly[idx];
+        var pct = Math.max(10, Math.round((m.kwh / Math.max(1, model.maxMonthKwh)) * 100));
+        var pill = col.querySelector('[data-bar-pill]');
+        var val = col.querySelector('[data-bar-val]');
+        if (pill) pill.style.setProperty('--h', pct + '%');
+        if (val) {
+          val.style.setProperty('--h', pct + '%');
+          val.textContent = fmtNum(Math.round(m.kwh), 0, 0);
+        }
+      });
+      renderMonthInspector(model);
+      renderRoiBoard(model);
+      syncUrlState(false);
+    }
+
+    function buildSummaryText(model) {
+      var code = model.currency.code;
+      var bc = model.batteryComparison;
+      var shadeVal = model.shadingLossPct > 0 ? '-' + model.shadingLossPct + '%' : '0%';
+      var rebateVal = model.subsidyLocal > 0 ? '-' + fmtMoney(model.subsidyLocal, code, 0) : fmtMoney(0, code, 0);
+      var verdictText = els.verdictBadge ? els.verdictBadge.textContent : bc.verdict;
+      if (bc.hasBattery) {
+        var margStr = bc.marginalPaybackYears > 15 ? '>15' : fmtNum(bc.marginalPaybackYears, 1, 1);
+        verdictText += ' (' + EX.marginalPayback + ': ' + margStr + ' ' + UI.yrsUnit + ' | ' + EX.barePayback + ': ' + fmtNum(bc.noBatteryPaybackYears, 1, 1) + ' ' + UI.yrsUnit + ')';
+      }
+      var inflNote = state.inflationOn ? UI.inflationBtn : EX.mathFlatTariff;
+      var lines = [
+        EX.mdHeading,
+        '',
+        '| ' + EX.mdColMetric + ' | ' + EX.mdColValue + ' |',
+        '| :--- | :--- |',
+        '| ' + EX.mdCity + ' | ' + model.city.localName + ' (' + model.city.countryCode + ', ' + fmtNum(model.city.yieldPerKwp, 0, 0) + ' kWh/kWp) |',
+        '| ' + EX.mdKit + ' | ' + model.system.label + ' (' + fmtMoney(model.upfrontCostLocal, code, 0) + ') · ' + model.orientation.label[LOCALE] + ' |',
+        '| ' + EX.mdTariff + ' | ' + fmtTariff(model.tariffLocal, code) + ' (' + inflNote + ') |',
+        '| ' + EX.mdShadeRebate + ' | ' + EX.shadingLabel + ': ' + shadeVal + ' · ' + EX.subsidyLabel + ': ' + rebateVal + ' |',
+        '| ' + EX.mdPayback + ' | **' + fmtNum(model.paybackYears, 1, 1) + ' ' + UI.yrsUnit + '** (' + UI.breaksEven + ' ' + computeBreakEvenDate(model.paybackYears) + ') |',
+        '| ' + EX.mdAnnualSavings + ' | ' + fmtMoney(Math.round(model.year1SavingsLocal), code, 0) + ' ' + EX.perYr + ' (' + fmtNum(model.netAnnualKwh, 0, 0) + ' kWh · ' + model.effectiveSelfUsePct + '% ' + EX.mathSelfUseWord + ') |',
+        '| ' + EX.mdTenYrNet + ' | **' + fmtSignedMoney(model.tenYearNetLocal, code) + '** (' + fmtNum(model.roiMultiple10Yr, 1, 1) + UI.kpiRoiSuffix + ') |',
+        '| ' + EX.mdVerdict + ' | ' + verdictText + ' |',
+        '',
+        EX.mdLinkLabel + ' ' + window.location.href
+      ];
+      return lines.join('\n');
+    }
+
+    function roundRectPath(ctx, x, y, w, h, r) {
+      var rad = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rad, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rad);
+      ctx.arcTo(x + w, y + h, x, y + h, rad);
+      ctx.arcTo(x, y + h, x, y, rad);
+      ctx.arcTo(x, y, x + w, y, rad);
+      ctx.closePath();
+    }
+
+    function downloadPngCard(model) {
+      var canvas = document.createElement('canvas');
+      canvas.width = 1200;
+      canvas.height = 675;
+      var ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      var code = model.currency.code;
+      var sans = '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      var disp = '"Outfit", "Plus Jakarta Sans", -apple-system, sans-serif';
+      var mono = '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+
+      // Base Canvas
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, 1200, 675);
+
+      // Top Deep Forest Banner
+      ctx.fillStyle = '#0E4F3C';
+      ctx.fillRect(0, 0, 1200, 268);
+
+      // Subtle lime radial glow top-right
+      var glow = ctx.createRadialGradient(1080, 40, 20, 1080, 40, 380);
+      glow.addColorStop(0, 'rgba(159, 232, 112, 0.24)');
+      glow.addColorStop(1, 'rgba(159, 232, 112, 0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, 1200, 268);
+
+      // Brand icon & Wordmark
+      roundRectPath(ctx, 48, 30, 34, 34, 9);
+      ctx.fillStyle = '#9FE870';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(65, 47, 7, 0, Math.PI * 2);
+      ctx.fillStyle = '#0E4F3C';
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '800 22px ' + disp;
+      ctx.fillText('WattReturn', 92, 54);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.font = '600 13px ' + mono;
+      ctx.fillText(EX.pngSubtitle, 232, 53);
+
+      // City + System context line (top right)
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#9FE870';
+      ctx.font = '700 18px ' + disp;
+      var cityHeading = model.city.localName + ' (' + model.city.countryCode + ') · ' + fmtNum(model.city.yieldPerKwp, 0, 0) + ' kWh/kWp';
+      ctx.fillText(cityHeading, 1152, 48);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.82)';
+      ctx.font = '600 14px ' + sans;
+      var cfgLine = model.system.label + ' · ' + model.orientation.label[LOCALE] + ' · ' + fmtTariff(model.tariffLocal, code);
+      if (model.shadingLossPct > 0) cfgLine += ' · -' + model.shadingLossPct + '%';
+      if (model.subsidyLocal > 0) cfgLine += ' · -' + fmtMoney(model.subsidyLocal, code, 0);
+      ctx.fillText(cfgLine, 1152, 72);
+      ctx.textAlign = 'left';
+
+      // Giant Payback Hero (left)
+      ctx.fillStyle = 'rgba(255,255,255,0.76)';
+      ctx.font = '600 14px ' + sans;
+      ctx.fillText(LOCALE === 'en' ? UI.paybackEyebrow.toUpperCase() : UI.paybackEyebrow, 48, 108);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '800 84px ' + disp;
+      var pbStr = fmtNum(model.paybackYears, 1, 1);
+      ctx.fillText(pbStr, 46, 192);
+      var pbWidth = ctx.measureText(pbStr).width;
+
+      ctx.fillStyle = '#9FE870';
+      ctx.font = '700 32px ' + disp;
+      ctx.fillText(UI.yrsUnit, 56 + pbWidth, 190);
+
+      // Breakeven pill
+      var beText = UI.breaksEven + ' ' + computeBreakEvenDate(model.paybackYears);
+      ctx.font = '700 14px ' + mono;
+      var beW = ctx.measureText(beText).width + 28;
+      roundRectPath(ctx, 48, 210, beW, 30, 15);
+      ctx.fillStyle = 'rgba(255,255,255,0.13)';
+      ctx.fill();
+      ctx.fillStyle = '#9FE870';
+      ctx.fillText(beText, 62, 230);
+
+      // 3 Right KPI Boxes inside Banner
+      var kpiCards = [
+        {
+          label: UI.kpiAnnual,
+          val: fmtMoney(Math.round(model.year1SavingsLocal), code, 0),
+          sub: fmtMoney(Math.round(model.year1SavingsLocal / 12), code, 0) + ' ' + UI.kpiMoAvg,
+          accent: false
+        },
+        {
+          label: UI.kpi10Yr,
+          val: fmtSignedMoney(model.tenYearNetLocal, code),
+          sub: fmtNum(model.roiMultiple10Yr, 1, 1) + UI.kpiRoiSuffix,
+          accent: true
+        },
+        {
+          label: UI.kpiHarvest,
+          val: fmtNum(model.netAnnualKwh, 0, 0) + ' kWh',
+          sub: fmtNum(model.co2KgPerYear, 0, 0) + ' kg ' + EX.pngCo2Unit,
+          accent: false
+        }
+      ];
+
+      kpiCards.forEach(function (k, i) {
+        var bx = 430 + i * 246;
+        roundRectPath(ctx, bx, 104, 230, 134, 18);
+        ctx.fillStyle = 'rgba(255,255,255,0.09)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255,255,255,0.74)';
+        ctx.font = '600 13px ' + sans;
+        ctx.fillText(k.label, bx + 18, 134);
+
+        ctx.fillStyle = k.accent ? '#9FE870' : '#FFFFFF';
+        ctx.font = '800 32px ' + disp;
+        ctx.fillText(k.val, bx + 18, 184);
+
+        ctx.fillStyle = 'rgba(255,255,255,0.68)';
+        ctx.font = '600 13px ' + mono;
+        ctx.fillText(k.sub, bx + 18, 214);
+      });
+
+      // Battery Verdict Strip
+      var bc = model.batteryComparison;
+      roundRectPath(ctx, 48, 288, 1104, 72, 16);
+      ctx.fillStyle = '#F2F7F5';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(14,79,60,0.12)';
+      ctx.stroke();
+
+      var badgeText = els.verdictBadge ? els.verdictBadge.textContent : bc.verdict;
+      var badgeBg = bc.verdict === 'skip-battery' ? '#FFEDD5' : bc.verdict === 'borderline' ? '#FEF3C7' : '#E9F9DF';
+      var badgeInk = bc.verdict === 'skip-battery' ? '#9A3412' : bc.verdict === 'borderline' ? '#92400E' : '#0E4F3C';
+
+      ctx.font = '800 14px ' + sans;
+      var bw = ctx.measureText(badgeText).width + 28;
+      roundRectPath(ctx, 66, 308, bw, 32, 16);
+      ctx.fillStyle = badgeBg;
+      ctx.fill();
+      ctx.fillStyle = badgeInk;
+      ctx.fillText(badgeText, 80, 329);
+
+      ctx.fillStyle = '#0D2920';
+      ctx.font = '700 15px ' + sans;
+      var verdictLine = UI.verdictTitle + '  |  ' + EX.barePayback + ': ' + fmtNum(bc.noBatteryPaybackYears, 1, 1) + ' ' + UI.yrsUnit;
+      if (bc.hasBattery) {
+        verdictLine += '  |  ' + EX.marginalPayback + ': ' + (bc.marginalPaybackYears > 15 ? '>15' : fmtNum(bc.marginalPaybackYears, 1, 1)) + ' ' + UI.yrsUnit;
+      }
+      ctx.fillText(verdictLine, 84 + bw, 329);
+
+      // 12-Month Solar Harvest Bar Chart Container
+      roundRectPath(ctx, 48, 378, 1104, 240, 20);
+      ctx.fillStyle = '#F2F7F5';
+      ctx.fill();
+
+      ctx.fillStyle = '#0E4F3C';
+      ctx.font = '800 18px ' + disp;
+      ctx.fillText(UI.chartTitle, 72, 412);
+
+      var pk = model.monthly[model.peakMonthIdx];
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#48635A';
+      ctx.font = '700 14px ' + mono;
+      ctx.fillText(
+        UI.kpiPeakPrefix + ' ' + pk.full + ' ' + fmtNum(Math.round(pk.kwh), 0, 0) + ' kWh (+' + fmtMoney(pk.creditLocal, code, model.currency.decimals) + ')  ·  ' +
+        EX.selfUseLabel + ' ' + model.effectiveSelfUsePct + '%',
+        1128,
+        412
+      );
+      ctx.textAlign = 'left';
+
+      // Draw 12 Bars
+      var chartLeft = 78;
+      var chartWidth = 1044;
+      var barSlot = chartWidth / 12;
+      var barW = 48;
+      var baseLineY = 576;
+      var maxBarH = 128;
+
+      model.monthly.forEach(function (m, i) {
+        var frac = Math.max(0.1, m.kwh / Math.max(1, model.maxMonthKwh));
+        var bh = Math.round(frac * maxBarH);
+        var x = chartLeft + i * barSlot + (barSlot - barW) / 2;
+        var y = baseLineY - bh;
+        var isPeak = i === model.peakMonthIdx;
+
+        roundRectPath(ctx, x, y, barW, bh, 9);
+        ctx.fillStyle = isPeak ? '#0E4F3C' : m.season === 'summer' ? '#7BD49A' : m.season === 'shoulder' ? '#A7DCBE' : '#CBE6D7';
+        ctx.fill();
+
+        if (isPeak) {
+          ctx.beginPath();
+          ctx.arc(x + barW / 2, y + 10, 4, 0, Math.PI * 2);
+          ctx.fillStyle = '#9FE870';
+          ctx.fill();
+        }
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = isPeak ? '#0E4F3C' : '#48635A';
+        ctx.font = (isPeak ? '800' : '600') + ' 12px ' + mono;
+        ctx.fillText(fmtNum(Math.round(m.kwh), 0, 0), x + barW / 2, y - 7);
+
+        ctx.fillStyle = isPeak ? '#0E4F3C' : '#708A81';
+        ctx.font = (isPeak ? '800' : '600') + ' 13px ' + sans;
+        ctx.fillText(m.short, x + barW / 2, baseLineY + 22);
+      });
+      ctx.textAlign = 'left';
+
+      // Footer Watermark
+      ctx.fillStyle = '#0E4F3C';
+      ctx.font = '800 15px ' + disp;
+      ctx.fillText(EX.pngDomain, 48, 650);
+      var domainW = ctx.measureText(EX.pngDomain).width;
+
+      ctx.fillStyle = '#708A81';
+      ctx.font = '600 13px ' + mono;
+      ctx.fillText(EX.pngSpecLine, 68 + domainW, 650);
+
+      ctx.textAlign = 'right';
+      ctx.fillText(fmtMoney(model.upfrontCostLocal, code, 0) + ' ' + UI.upfrontEst, 1152, 650);
+      ctx.textAlign = 'left';
+
+      var filename = 'wattreturn-' + model.city.slug + '-2026.png';
+      try {
+        if (canvas.toBlob) {
+          canvas.toBlob(function (blob) {
+            if (!blob) return;
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+          }, 'image/png');
+          return;
+        }
+      } catch (e) {}
+      try {
+        var dataUrl = canvas.toDataURL('image/png');
+        var a2 = document.createElement('a');
+        a2.href = dataUrl;
+        a2.download = filename;
+        document.body.appendChild(a2);
+        a2.click();
+        document.body.removeChild(a2);
+      } catch (e) {}
+    }
+
+    function downloadCsv(model) {
+      var code = model.currency.code;
+      var header = ['Year', 'City', 'System', 'Annual_kWh', 'Annual_Savings_' + code, 'Cumulative_Net_' + code, 'Breakeven'].join(',');
+      var rows = model.rows.map(function (r) {
+        return [
+          r.year,
+          '"' + model.city.name + '"',
+          '"' + model.system.label + '"',
+          r.kwh,
+          Math.round(r.savingsLocal),
+          Math.round(r.cumulativeLocal),
+          r.crossedBreakeven ? 'YES' : ''
+        ].join(',');
+      });
+      var csv = [header].concat(rows).join('\n');
+      var blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'wattreturn-' + model.city.slug + '-' + model.system.key + '-10yr.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    }
+
+    function openLedgerModal() {
+      if (!lastModel) renderAll();
+      var m = lastModel;
+      var code = m.currency.code;
+      els.ledgerSubtitle.textContent = m.city.localName + ' · ' + m.system.label + ' · ' + fmtTariff(m.tariffLocal, code);
+      els.modalFeedback.textContent = m.system.batteryKwh > 0 ? EX.agingNoteBat : EX.agingNote;
+      els.ledgerTbody.innerHTML = m.rows.map(function (r) {
+        return (
+          '<tr class="' + (r.crossedBreakeven ? 'breakeven-row' : '') + '">' +
+            '<td>' + EX.yrShort + ' ' + r.year + (r.crossedBreakeven ? ' ★' : '') + '</td>' +
+            '<td>' + fmtNum(r.kwh, 0, 0) + ' kWh</td>' +
+            '<td>+' + fmtMoney(Math.round(r.savingsLocal), code, 0) + '</td>' +
+            '<td>' + fmtSignedMoney(r.cumulativeLocal, code) + '</td>' +
+          '</tr>'
+        );
+      }).join('');
+      els.ledgerModal.classList.add('open');
+      firePreviewOnce('open_ledger');
+    }
+
+    function closeLedgerModal() {
+      els.ledgerModal.classList.remove('open');
+    }
+
+    function showFeedback(el, msg) {
+      if (!el) return;
+      el.textContent = msg;
+      setTimeout(function () {
+        if (el.textContent === msg) {
+          el.textContent = el === els.modalFeedback ? (lastModel && lastModel.system.batteryKwh > 0 ? EX.agingNoteBat : EX.agingNote) : '';
+        }
+      }, 2600);
+    }
+
+    function selectCity(slug, resetTariff) {
+      var c = CITIES_MAP[slug];
+      if (!c) return;
+      state.citySlug = c.slug;
+      state.currency = c.currency;
+      if (resetTariff) {
+        state.tariff = c.defaultTariff;
+      }
+      syncTariffBoundsForCurrency(state.currency, false);
+      renderAll();
+    }
+
+    // Hydrate URL query parameters (?city=&system=&orient=&tariff=&usage=&currency=&shade=&subsidy=)
+    try {
+      var qs = new URLSearchParams(location.search);
+      var qCity = (qs.get('city') || '').toLowerCase().trim();
+      var qSys = (qs.get('system') || '').trim();
+      var qOrient = (qs.get('orient') || '').toLowerCase().trim();
+      var qCurr = (qs.get('currency') || '').toUpperCase().trim();
+      var qTariff = parseFloat(qs.get('tariff') || '');
+      var qUsage = parseInt(qs.get('usage') || '', 10);
+      var qShade = parseInt(qs.get('shade') || '', 10);
+      var qSubsidy = parseInt(qs.get('subsidy') || '', 10);
+
+      if (qCity && CITIES_MAP[qCity]) {
+        state.citySlug = qCity;
+        state.currency = CITIES_MAP[qCity].currency;
+        state.tariff = CITIES_MAP[qCity].defaultTariff;
+      }
+      if (qSys && SYSTEMS_MAP[qSys]) state.systemKey = qSys;
+      if (qOrient && ORIENTATIONS[qOrient]) state.orientation = qOrient;
+      if (qCurr && CURRENCIES[qCurr]) {
+        var oldC = state.currency;
+        state.currency = qCurr;
+        syncTariffBoundsForCurrency(qCurr, oldC !== qCurr, oldC);
+      } else {
+        syncTariffBoundsForCurrency(state.currency, false);
+      }
+      if (!isNaN(qTariff) && qTariff > 0) {
+        state.tariff = qTariff;
+        syncTariffBoundsForCurrency(state.currency, false);
+      }
+      if (!isNaN(qUsage) && qUsage >= 25 && qUsage <= 95) {
+        state.daytimeUsagePct = qUsage;
+        if (els.usageSlider) els.usageSlider.value = String(qUsage);
+      }
+      if (!isNaN(qShade) && qShade >= 0 && qShade <= 45) {
+        state.shadingLossPct = qShade;
+      }
+      if (!isNaN(qSubsidy) && qSubsidy >= 0 && qSubsidy <= 500000) {
+        state.subsidyLocal = qSubsidy;
+      }
+    } catch (e) {}
+
+    // Bind interactive events
+    els.presetBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var pid = btn.getAttribute('data-wr-preset');
+        var p = PRESETS_MAP[pid];
+        if (!p) return;
+        var c = CITIES_MAP[p.citySlug];
+        if (!c) return;
+        hasUserInteracted = true;
+        state.activePresetId = p.id;
+        state.citySlug = c.slug;
+        state.currency = c.currency;
+        state.tariff = c.defaultTariff;
+        state.systemKey = p.systemKey;
+        state.orientation = p.orientation;
+        state.daytimeUsagePct = p.daytimeUsagePct;
+        state.shadingLossPct = p.shadingLossPct || 0;
+        state.subsidyLocal = p.subsidyLocal || 0;
+        state.customCostLocal = 0;
+        if (els.customInput) els.customInput.value = '';
+        if (els.usageSlider) els.usageSlider.value = String(state.daytimeUsagePct);
+        syncTariffBoundsForCurrency(state.currency, false);
+        renderAll();
+        firePreviewOnce('persona_preset');
+      });
+    });
+
+    if (els.citySelect) {
+      els.citySelect.addEventListener('change', function () {
+        hasUserInteracted = true;
+        state.activePresetId = '';
+        state.subsidyLocal = 0;
+        selectCity(els.citySelect.value, true);
+        firePreviewOnce('city_select');
+      });
+    }
+
+    els.cityChips.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        hasUserInteracted = true;
+        state.activePresetId = '';
+        state.subsidyLocal = 0;
+        selectCity(btn.getAttribute('data-wr-city-chip'), true);
+        firePreviewOnce('city_chip');
+      });
+    });
+
+    els.currBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var nextCurr = btn.getAttribute('data-wr-currency');
+        if (!CURRENCIES[nextCurr] || nextCurr === state.currency) return;
+        hasUserInteracted = true;
+        state.activePresetId = '';
+        var prevCurr = state.currency;
+        state.currency = nextCurr;
+        state.customCostLocal = 0;
+        state.subsidyLocal = 0;
+        if (els.customInput) els.customInput.value = '';
+        syncTariffBoundsForCurrency(nextCurr, true, prevCurr);
+        renderAll();
+        firePreviewOnce('currency');
+      });
+    });
+
+    els.sysBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var nextSys = btn.getAttribute('data-wr-system');
+        if (!SYSTEMS_MAP[nextSys]) return;
+        hasUserInteracted = true;
+        state.activePresetId = '';
+        state.systemKey = nextSys;
+        state.customCostLocal = 0;
+        if (els.customInput) els.customInput.value = '';
+        renderAll();
+        firePreviewOnce('system');
+      });
+    });
+
+    if (els.customToggle && els.customRow) {
+      els.customToggle.addEventListener('click', function () {
+        var isHidden = els.customRow.hasAttribute('hidden');
+        if (isHidden) {
+          els.customRow.removeAttribute('hidden');
+          els.customToggle.setAttribute('aria-expanded', 'true');
+          if (els.customInput && lastModel) {
+            els.customInput.value = String(lastModel.upfrontCostLocal);
+            els.customInput.focus();
+          }
+        } else {
+          els.customRow.setAttribute('hidden', '');
+          els.customToggle.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+
+    if (els.customInput) {
+      els.customInput.addEventListener('input', function () {
+        var v = parseFloat(els.customInput.value);
+        state.customCostLocal = !isNaN(v) && v >= 50 ? v : 0;
+        renderAll();
+        firePreviewOnce('custom_cost');
+      });
+    }
+
+    if (els.customReset) {
+      els.customReset.addEventListener('click', function () {
+        state.customCostLocal = 0;
+        if (els.customInput) els.customInput.value = '';
+        renderAll();
+      });
+    }
+
+    if (els.tariffSlider) {
+      els.tariffSlider.addEventListener('input', function () {
+        hasUserInteracted = true;
+        state.activePresetId = '';
+        state.tariff = parseFloat(els.tariffSlider.value);
+        renderAll();
+        firePreviewOnce('tariff');
+      });
+    }
+
+    els.orientBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var nextOrient = btn.getAttribute('data-wr-orient');
+        if (!ORIENTATIONS[nextOrient]) return;
+        hasUserInteracted = true;
+        state.activePresetId = '';
+        state.orientation = nextOrient;
+        renderAll();
+        firePreviewOnce('orientation');
+      });
+    });
+
+    if (els.usageSlider) {
+      els.usageSlider.addEventListener('input', function () {
+        hasUserInteracted = true;
+        state.activePresetId = '';
+        state.daytimeUsagePct = parseInt(els.usageSlider.value, 10);
+        renderAll();
+        firePreviewOnce('usage');
+      });
+    }
+
+    els.shadeBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var nextShade = parseInt(btn.getAttribute('data-wr-shade') || '0', 10);
+        hasUserInteracted = true;
+        state.activePresetId = '';
+        state.shadingLossPct = isNaN(nextShade) ? 0 : nextShade;
+        renderAll();
+        firePreviewOnce('shading');
+      });
+    });
+
+    els.subsidyBtns.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var nextSub = parseInt(btn.getAttribute('data-wr-subsidy-val') || '0', 10);
+        hasUserInteracted = true;
+        state.activePresetId = '';
+        state.subsidyLocal = isNaN(nextSub) ? 0 : nextSub;
+        renderAll();
+        firePreviewOnce('subsidy');
+      });
+    });
+
+    if (els.inflationToggle) {
+      els.inflationToggle.addEventListener('click', function () {
+        hasUserInteracted = true;
+        state.inflationOn = !state.inflationOn;
+        renderAll();
+        firePreviewOnce('inflation');
+      });
+    }
+
+    if (els.batSwitchBtn) {
+      els.batSwitchBtn.addEventListener('click', function () {
+        if (!lastModel) return;
+        hasUserInteracted = true;
+        state.activePresetId = '';
+        if (lastModel.batteryComparison.hasBattery) {
+          state.systemKey =
+            state.systemKey === 'balcony800_bat16' || state.systemKey === 'portable1000'
+              ? 'balcony800'
+              : 'balcony1600';
+        } else {
+          state.systemKey = state.systemKey === 'balcony800' ? 'balcony800_bat16' : 'balcony2000_bat32';
+        }
+        state.customCostLocal = 0;
+        if (els.customInput) els.customInput.value = '';
+        renderAll();
+        firePreviewOnce('verdict_toggle');
+      });
+    }
+
+    // Dynamic Brand ROI Leaderboard bare kit switch button
+    if (els.roiRows) {
+      els.roiRows.addEventListener('click', function (ev) {
+        var btn = ev.target && ev.target.closest ? ev.target.closest('[data-wr-roi-bare]') : null;
+        if (!btn) return;
+        var targetSys = btn.getAttribute('data-wr-roi-bare') || 'balcony800';
+        if (!SYSTEMS_MAP[targetSys]) return;
+        hasUserInteracted = true;
+        state.activePresetId = '';
+        state.systemKey = targetSys;
+        state.customCostLocal = 0;
+        if (els.customInput) els.customInput.value = '';
+        renderAll();
+        firePreviewOnce('roi_board_bare');
+        var calcEl = document.getElementById('calculator');
+        if (calcEl && typeof calcEl.scrollIntoView === 'function') {
+          calcEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    }
+
+    // Zero-Intrusive Single-Line Rebate & Kit Price-Drop Alert Forms (POST /api/submit)
+    els.alertForms.forEach(function (form) {
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var input = form.querySelector('input[name="alert_email"]');
+        var btn = form.querySelector('button[type="submit"]');
+        var msgEl = form.querySelector('[data-wr-alert-msg]');
+        if (!input || !msgEl) return;
+        var emailVal = String(input.value || '').trim();
+        if (!emailVal || emailVal.indexOf('@') < 1 || emailVal.indexOf('.', emailVal.indexOf('@')) < 0) {
+          msgEl.textContent = EX.alertError;
+          msgEl.className = 'wr-alert-msg is-err';
+          input.focus();
+          return;
+        }
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = EX.alertSending;
+        }
+        msgEl.textContent = '';
+        syncUrlState(true);
+        var shareHref = window.location.href;
+        var titleStr = lastModel
+          ? lastModel.city.localName + ' · ' + lastModel.sys.label + ' (' + fmtNum(lastModel.paybackYears, 1, 1) + ' ' + UI.yrsUnit + ')'
+          : 'WattReturn 2026 Solar Report';
+        fetch('/api/draft-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: emailVal,
+            draftUrl: shareHref,
+            draftTitle: titleStr.slice(0, 80)
+          })
+        })
+          .then(function (res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            input.value = '';
+            msgEl.textContent = EX.alertSaved;
+            msgEl.className = 'wr-alert-msg is-ok';
+            if (btn) {
+              btn.textContent = EX.alertBtn;
+              btn.disabled = false;
+            }
+            firePreviewOnce('rebate_alert');
+          })
+          .catch(function () {
+            msgEl.textContent = EX.alertError;
+            msgEl.className = 'wr-alert-msg is-err';
+            if (btn) {
+              btn.textContent = EX.alertBtn;
+              btn.disabled = false;
+            }
+          });
+      });
+    });
+
+    // 12-Month Bars interaction
+    var barCols = els.barsStage.querySelectorAll('.wr-month-col');
+    barCols.forEach(function (col) {
+      var idx = parseInt(col.getAttribute('data-month-idx') || '0', 10);
+      col.addEventListener('mouseenter', function () { selectMonth(idx); });
+      col.addEventListener('click', function () { selectMonth(idx); firePreviewOnce('month_bar'); });
+      col.addEventListener('focus', function () { selectMonth(idx); });
+    });
+
+    // Action Strip & Modal Buttons
+    if (els.openLedgerBtn) els.openLedgerBtn.addEventListener('click', openLedgerModal);
+    if (els.closeLedgerBtn) els.closeLedgerBtn.addEventListener('click', closeLedgerModal);
+    if (els.ledgerModal) {
+      els.ledgerModal.addEventListener('click', function (ev) {
+        if (ev.target === els.ledgerModal) closeLedgerModal();
+      });
+    }
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && els.ledgerModal.classList.contains('open')) closeLedgerModal();
+    });
+
+    if (els.quickCsvBtn) {
+      els.quickCsvBtn.addEventListener('click', function () {
+        if (!lastModel) renderAll();
+        downloadCsv(lastModel);
+        showFeedback(els.actionFeedback, EX.csvDownloadedMsg);
+        firePreviewOnce('csv_export');
+      });
+    }
+
+    if (els.quickPngBtn) {
+      els.quickPngBtn.addEventListener('click', function () {
+        if (!lastModel) renderAll();
+        downloadPngCard(lastModel);
+        showFeedback(els.actionFeedback, EX.pngSavedMsg);
+        firePreviewOnce('png_card');
+      });
+    }
+
+    if (els.quickShareBtn) {
+      els.quickShareBtn.addEventListener('click', function () {
+        hasUserInteracted = true;
+        syncUrlState(true);
+        safeCopyText(window.location.href).then(function () {
+          showFeedback(els.actionFeedback, EX.linkCopiedMsg);
+        });
+        firePreviewOnce('share_link');
+      });
+    }
+
+    if (els.quickCopyBtn) {
+      els.quickCopyBtn.addEventListener('click', function () {
+        if (!lastModel) renderAll();
+        syncUrlState(true);
+        safeCopyText(buildSummaryText(lastModel)).then(function () {
+          showFeedback(els.actionFeedback, EX.copiedMsg);
+        });
+        firePreviewOnce('copy_summary');
+      });
+    }
+
+    if (els.modalCopyBtn) {
+      els.modalCopyBtn.addEventListener('click', function () {
+        if (!lastModel) renderAll();
+        syncUrlState(true);
+        safeCopyText(buildSummaryText(lastModel)).then(function () {
+          showFeedback(els.modalFeedback, EX.copiedMsg);
+        });
+      });
+    }
+
+    if (els.modalCsvBtn) {
+      els.modalCsvBtn.addEventListener('click', function () {
+        if (!lastModel) renderAll();
+        downloadCsv(lastModel);
+        showFeedback(els.modalFeedback, EX.csvDownloadedMsg);
+      });
+    }
+
+    if (els.modalPngBtn) {
+      els.modalPngBtn.addEventListener('click', function () {
+        if (!lastModel) renderAll();
+        downloadPngCard(lastModel);
+        showFeedback(els.modalFeedback, EX.pngSavedMsg);
+      });
+    }
+
+    if (els.modalPrintBtn) {
+      els.modalPrintBtn.addEventListener('click', function () {
+        window.print();
+      });
+    }
+
+    // Initial render
+    renderAll();
+  })();
+</script>
+
+<style>
+  .wr-app-wrap {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 28px 24px;
+  }
+
+  /* Desktop 2-column grid with spacer 7th row so controls never stretch result gaps */
+  .wr-workbench {
+    display: grid;
+    grid-template-columns: minmax(340px, 430px) minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto auto auto 1fr;
+    column-gap: 24px;
+    row-gap: 16px;
+    align-items: start;
+  }
+
+  .wr-controls {
+    grid-column: 1;
+    grid-row: 1 / span 7;
+    background: #F2F7F5;
+    border-radius: 24px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    border: 1px solid rgba(14, 79, 60, 0.08);
+  }
+
+  .wr-hero-card {
+    grid-column: 2;
+    grid-row: 1;
+    background: #0E4F3C;
+    background-image:
+      radial-gradient(circle at 92% 10%, rgba(159, 232, 112, 0.24) 0%, rgba(159, 232, 112, 0) 46%),
+      radial-gradient(circle at 12% 100%, rgba(22, 102, 78, 0.65) 0%, rgba(14, 79, 60, 0) 50%);
+    color: #FFFFFF;
+    border-radius: 26px;
+    padding: 24px 26px 22px;
+    box-shadow: 0 20px 50px -20px rgba(14, 79, 60, 0.24);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .wr-verdict-card {
+    grid-column: 2;
+    grid-row: 2;
+    background: #FFFFFF;
+    border: 1px solid rgba(14, 79, 60, 0.12);
+    border-radius: 22px;
+    padding: 18px 20px;
+    box-shadow: 0 10px 28px -14px rgba(14, 79, 60, 0.09);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .wr-action-strip {
+    grid-column: 2;
+    grid-row: 3;
+    background: #FFFFFF;
+    border: 1px solid rgba(14, 79, 60, 0.1);
+    border-radius: 20px;
+    padding: 13px 16px;
+    box-shadow: 0 10px 28px -14px rgba(14, 79, 60, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .wr-chart-card {
+    grid-column: 2;
+    grid-row: 4;
+    background: #F2F7F5;
+    border-radius: 24px;
+    padding: 20px 22px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    border: 1px solid rgba(14, 79, 60, 0.07);
+  }
+
+  .wr-roi-board {
+    grid-column: 2;
+    grid-row: 5;
+    background: #FFFFFF;
+    border: 1px solid rgba(14, 79, 60, 0.12);
+    border-radius: 22px;
+    padding: 18px 20px 15px;
+    box-shadow: 0 10px 28px -14px rgba(14, 79, 60, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .wr-alert-strip {
+    grid-column: 2;
+    grid-row: 6;
+    background: #F2F7F5;
+    border: 1px solid rgba(14, 79, 60, 0.1);
+    border-radius: 18px;
+    padding: 10px 14px;
+  }
+
+  /* Controls internals */
+  .wr-presets-group {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(14, 79, 60, 0.09);
+  }
+
+  .wr-preset-hint {
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: #16664E;
+    background: #E9F9DF;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+
+  .wr-preset-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .wr-preset-chip {
+    border: 1px solid rgba(14, 79, 60, 0.11);
+    background: #FFFFFF;
+    border-radius: 13px;
+    padding: 7px 9px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    cursor: pointer;
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.16s ease, border-color 0.16s ease;
+  }
+
+  .wr-preset-chip:hover {
+    border-color: rgba(14, 79, 60, 0.34);
+    transform: translateY(-1px);
+  }
+
+  .wr-preset-chip.active {
+    background: #0E4F3C;
+    border-color: #0E4F3C;
+    box-shadow: 0 6px 14px -6px rgba(14, 79, 60, 0.42);
+  }
+
+  .wr-preset-title {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #0D2920;
+    line-height: 1.2;
+  }
+
+  .wr-preset-chip.active .wr-preset-title {
+    color: #FFFFFF;
+  }
+
+  .wr-preset-sub {
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    color: #708A81;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .wr-preset-chip.active .wr-preset-sub {
+    color: #9FE870;
+  }
+
+  .wr-fine-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .wr-fine-box {
+    background: #FFFFFF;
+    border-radius: 16px;
+    padding: 10px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    box-shadow: 0 2px 10px -4px rgba(14, 79, 60, 0.05);
+  }
+
+  .wr-fine-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .wr-fine-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #0E4F3C;
+  }
+
+  .wr-fine-val {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #16664E;
+  }
+
+  .wr-fine-pills {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .wr-fine-btn {
+    border: 1px solid rgba(14, 79, 60, 0.12);
+    background: #F2F7F5;
+    color: #0D2920;
+    border-radius: 999px;
+    padding: 4px 2px;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+
+  .wr-fine-btn:hover {
+    border-color: rgba(14, 79, 60, 0.35);
+  }
+
+  .wr-fine-btn.active {
+    background: #0E4F3C;
+    color: #9FE870;
+    border-color: #0E4F3C;
+  }
+
+  .wr-group {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .wr-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .wr-label {
+    font-size: 0.83rem;
+    font-weight: 700;
+    color: #0E4F3C;
+    letter-spacing: -0.01em;
+  }
+
+  .wr-value-pill {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #0E4F3C;
+    background: #FFFFFF;
+    padding: 4px 10px;
+    border-radius: 999px;
+    box-shadow: 0 2px 8px rgba(14, 79, 60, 0.06);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .wr-currency-bar {
+    display: inline-flex;
+    align-items: center;
+    background: #FFFFFF;
+    padding: 3px;
+    border-radius: 999px;
+    gap: 2px;
+    box-shadow: 0 2px 8px rgba(14, 79, 60, 0.06);
+  }
+
+  .wr-curr-btn {
+    border: none;
+    background: transparent;
+    padding: 4px 8px;
+    border-radius: 999px;
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #48635A;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+
+  .wr-curr-btn.active {
+    background: #0E4F3C;
+    color: #9FE870;
+  }
+
+  .wr-city-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .wr-city-chip {
+    border: 1px solid rgba(14, 79, 60, 0.1);
+    background: #FFFFFF;
+    color: #0D2920;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .wr-city-chip:hover {
+    border-color: rgba(14, 79, 60, 0.3);
+    transform: translateY(-1px);
+  }
+
+  .wr-city-chip.active {
+    background: #0E4F3C;
+    color: #FFFFFF;
+    border-color: #0E4F3C;
+    box-shadow: 0 4px 12px -4px rgba(14, 79, 60, 0.38);
+  }
+
+  .wr-select-wrap {
+    position: relative;
+  }
+
+  .wr-city-select {
+    width: 100%;
+    appearance: none;
+    background: #FFFFFF;
+    border: 1px solid rgba(14, 79, 60, 0.16);
+    border-radius: 14px;
+    padding: 10px 34px 10px 13px;
+    font-family: var(--font-sans);
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: #0D2920;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(14, 79, 60, 0.04);
+  }
+
+  .wr-city-select:focus {
+    outline: 2px solid #0E4F3C;
+    outline-offset: 1px;
+  }
+
+  .wr-select-arrow {
+    position: absolute;
+    right: 13px;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    color: #0E4F3C;
+    font-size: 0.8rem;
+  }
+
+  .wr-cost-head {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .wr-mini-link {
+    border: none;
+    background: none;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #16664E;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+    padding: 2px 0;
+  }
+
+  .wr-custom-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #FFFFFF;
+    border: 1px solid rgba(14, 79, 60, 0.2);
+    border-radius: 14px;
+    padding: 6px 10px;
+  }
+
+  .wr-custom-row[hidden] {
+    display: none;
+  }
+
+  .wr-custom-label {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 0.82rem;
+    color: #0E4F3C;
+  }
+
+  .wr-custom-input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    outline: none;
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: #0D2920;
+    background: transparent;
+  }
+
+  .wr-custom-reset {
+    border: none;
+    background: #F2F7F5;
+    color: #0E4F3C;
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .wr-system-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .wr-sys-pill {
+    border: 1px solid rgba(14, 79, 60, 0.08);
+    background: #FFFFFF;
+    border-radius: 16px;
+    padding: 11px 12px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 6px;
+    cursor: pointer;
+    box-shadow: 0 2px 8px -4px rgba(14, 79, 60, 0.07);
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .wr-sys-pill:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 18px -8px rgba(14, 79, 60, 0.16);
+  }
+
+  .wr-sys-pill.active {
+    background: #0E4F3C;
+    color: #FFFFFF;
+    border-color: #0E4F3C;
+    box-shadow: 0 10px 22px -10px rgba(14, 79, 60, 0.42);
+  }
+
+  .wr-sys-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .wr-sys-name {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 0.83rem;
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+  }
+
+  .wr-sys-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #E7F0EC;
+    flex-shrink: 0;
+    margin-top: 3px;
+  }
+
+  .wr-sys-pill.active .wr-sys-dot {
+    background: #9FE870;
+  }
+
+  .wr-sys-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    font-size: 0.7rem;
+    color: #708A81;
+  }
+
+  .wr-sys-pill.active .wr-sys-meta {
+    color: rgba(255, 255, 255, 0.78);
+  }
+
+  .wr-sys-tag {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .wr-sys-cost {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: #0E4F3C;
+    flex-shrink: 0;
+  }
+
+  .wr-sys-pill.active .wr-sys-cost {
+    color: #9FE870;
+  }
+
+  /* Sliders */
+  .wr-slider-card {
+    background: #FFFFFF;
+    border-radius: 18px;
+    padding: 13px 15px 12px;
+    box-shadow: 0 2px 10px -4px rgba(14, 79, 60, 0.05);
+  }
+
+  .wr-slider-track {
+    display: flex;
+    align-items: center;
+    height: 26px;
+    margin-top: 4px;
+  }
+
+  input[type='range'].wr-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #0E4F3C 0%, #0E4F3C var(--pct, 50%), #DFECE7 var(--pct, 50%), #DFECE7 100%);
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type='range'].wr-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #0E4F3C;
+    border: 4px solid #9FE870;
+    box-shadow: 0 4px 12px rgba(14, 79, 60, 0.28);
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  input[type='range'].wr-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.1);
+  }
+
+  input[type='range'].wr-slider::-moz-range-thumb {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #0E4F3C;
+    border: 4px solid #9FE870;
+    box-shadow: 0 4px 12px rgba(14, 79, 60, 0.28);
+  }
+
+  .wr-slider-scale {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 4px;
+    font-size: 0.71rem;
+    font-weight: 500;
+    color: #708A81;
+  }
+
+  .wr-usage-tag {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #16664E;
+    background: #E9F9DF;
+    padding: 2px 9px;
+    border-radius: 999px;
+  }
+
+  /* Orientation 4-pill selector */
+  .wr-orient-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .wr-orient-pill {
+    border: 1px solid rgba(14, 79, 60, 0.08);
+    background: #FFFFFF;
+    border-radius: 14px;
+    padding: 9px 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    text-align: center;
+    cursor: pointer;
+    box-shadow: 0 2px 8px -4px rgba(14, 79, 60, 0.06);
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease;
+  }
+
+  .wr-orient-pill:hover {
+    transform: translateY(-1px);
+  }
+
+  .wr-orient-pill.active {
+    background: #9FE870;
+    color: #09382A;
+    border-color: #7BD448;
+    box-shadow: 0 8px 18px -8px rgba(123, 212, 72, 0.7);
+  }
+
+  .wr-orient-name {
+    font-size: 0.73rem;
+    font-weight: 700;
+    line-height: 1.15;
+  }
+
+  .wr-orient-pct {
+    font-family: var(--font-mono);
+    font-size: 0.69rem;
+    font-weight: 700;
+    color: #708A81;
+  }
+
+  .wr-orient-pill.active .wr-orient-pct {
+    color: #0E4F3C;
+  }
+
+  /* Model footer */
+  .wr-model-foot {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 2px;
+  }
+
+  .wr-model-stats {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.73rem;
+    color: #48635A;
+    line-height: 1.35;
+  }
+
+  .wr-legal-note {
+    font-size: 0.7rem;
+    color: #708A81;
+  }
+
+  .wr-inflation-btn {
+    border: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #FFFFFF;
+    padding: 6px 11px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #0E4F3C;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(14, 79, 60, 0.06);
+  }
+
+  .wr-toggle-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #C5D7D0;
+  }
+
+  .wr-inflation-btn.on .wr-toggle-dot {
+    background: #7BD448;
+    box-shadow: 0 0 0 3px rgba(159, 232, 112, 0.35);
+  }
+
+  /* Hero Card internals */
+  .wr-hero-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .wr-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.86);
+  }
+
+  .wr-pulse {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #9FE870;
+    box-shadow: 0 0 0 4px rgba(159, 232, 112, 0.22);
+  }
+
+  .wr-co2-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(159, 232, 112, 0.16);
+    color: #B2F088;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .wr-co2-badge strong {
+    font-family: var(--font-mono);
+    color: #FFFFFF;
+  }
+
+  .wr-hero-main {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .wr-payback-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+  }
+
+  .wr-payback-num {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: clamp(2.6rem, 5.5vw, 4.25rem);
+    line-height: 0.96;
+    letter-spacing: -0.04em;
+    color: #FFFFFF;
+  }
+
+  .wr-payback-unit {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(1.2rem, 2vw, 1.65rem);
+    color: #9FE870;
+  }
+
+  .wr-breakeven-chip {
+    background: rgba(255, 255, 255, 0.11);
+    color: rgba(255, 255, 255, 0.92);
+    padding: 6px 13px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+
+  .wr-breakeven-chip span {
+    color: #9FE870;
+    font-family: var(--font-mono);
+    font-weight: 700;
+  }
+
+  .wr-timeline {
+    margin: 16px 0 18px;
+  }
+
+  .wr-timeline-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.68);
+    margin-bottom: 6px;
+    font-family: var(--font-mono);
+    gap: 8px;
+  }
+
+  .wr-profit-tag {
+    color: #9FE870;
+    text-align: center;
+  }
+
+  .wr-timeline-bar {
+    width: 100%;
+    height: 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    display: flex;
+    overflow: hidden;
+  }
+
+  .wr-timeline-payback {
+    height: 100%;
+    background: rgba(255, 255, 255, 0.92);
+    border-radius: 999px 0 0 999px;
+    transition: width 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .wr-timeline-profit {
+    height: 100%;
+    flex: 1;
+    background: linear-gradient(90deg, #9FE870 0%, #C6F6A4 100%);
+  }
+
+  .wr-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.13);
+  }
+
+  .wr-kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .wr-kpi-label {
+    font-size: 0.72rem;
+    color: rgba(255, 255, 255, 0.72);
+  }
+
+  .wr-kpi-val {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(1.15rem, 2vw, 1.56rem);
+    letter-spacing: -0.025em;
+    color: #FFFFFF;
+    white-space: nowrap;
+  }
+
+  .wr-kpi-val.accent {
+    color: #9FE870;
+  }
+
+  .wr-kpi-sub {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: rgba(255, 255, 255, 0.66);
+  }
+
+  /* Honest Battery Verdict Card */
+  .wr-verdict-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .wr-verdict-title-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-wrap: wrap;
+  }
+
+  .wr-verdict-title {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 0.96rem;
+    color: #0E4F3C;
+  }
+
+  .wr-verdict-badge {
+    font-size: 0.72rem;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 999px;
+    letter-spacing: 0.01em;
+  }
+
+  .wr-verdict-badge.badge-worth-it,
+  .wr-verdict-badge.badge-no-battery {
+    background: #E9F9DF;
+    color: #0E4F3C;
+  }
+
+  .wr-verdict-badge.badge-borderline {
+    background: #FEF3C7;
+    color: #92400E;
+  }
+
+  .wr-verdict-badge.badge-skip-battery {
+    background: #FFEDD5;
+    color: #9A3412;
+  }
+
+  .wr-compare-toggle-btn {
+    border: 1px solid rgba(14, 79, 60, 0.18);
+    background: #F2F7F5;
+    color: #0E4F3C;
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.16s ease, transform 0.16s ease;
+  }
+
+  .wr-compare-toggle-btn:hover {
+    background: #E9F9DF;
+    transform: translateY(-1px);
+  }
+
+  .wr-verdict-copy {
+    font-size: 0.82rem;
+    color: #48635A;
+    line-height: 1.45;
+  }
+
+  .wr-verdict-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    background: #F2F7F5;
+    border-radius: 14px;
+    padding: 10px 12px;
+  }
+
+  .wr-vm-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .wr-vm-k {
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: #708A81;
+  }
+
+  .wr-vm-v {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #0D2920;
+  }
+
+  /* Dynamic Verdict Hardware Recommendation Strip */
+  .wr-verdict-rec {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: #F2F7F5;
+    border: 1px solid rgba(14, 79, 60, 0.13);
+    border-radius: 15px;
+    padding: 11px 13px;
+  }
+
+  .wr-verdict-rec.is-bare {
+    background: #E9F9DF;
+    border-color: rgba(14, 79, 60, 0.2);
+  }
+
+  .wr-vrec-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1 1 240px;
+  }
+
+  .wr-vrec-top {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+
+  .wr-vrec-tag {
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    background: #0E4F3C;
+    color: #9FE870;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+
+  .wr-vrec-price {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #0E4F3C;
+  }
+
+  .wr-vrec-ftc {
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: #708A81;
+  }
+
+  .wr-vrec-title {
+    font-family: var(--font-display);
+    font-size: 0.9rem;
+    font-weight: 800;
+    color: #0D2920;
+    line-height: 1.2;
+  }
+
+  .wr-vrec-sub {
+    font-size: 0.74rem;
+    color: #48635A;
+    line-height: 1.35;
+  }
+
+  .wr-vrec-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+
+  .wr-vrec-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #0E4F3C;
+    color: #9FE870;
+    font-family: var(--font-display);
+    font-size: 0.77rem;
+    font-weight: 700;
+    padding: 8px 14px;
+    border-radius: 999px;
+    text-decoration: none;
+    white-space: nowrap;
+    box-shadow: 0 6px 14px -8px rgba(14, 79, 60, 0.55);
+  }
+
+  .wr-vrec-cta:hover {
+    background: #16664E;
+  }
+
+  .wr-vrec-cmp {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #FFFFFF;
+    color: #0E4F3C;
+    border: 1px solid rgba(14, 79, 60, 0.16);
+    font-size: 0.73rem;
+    font-weight: 700;
+    padding: 7px 12px;
+    border-radius: 999px;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .wr-vrec-cmp:hover {
+    background: #E9F9DF;
+  }
+
+  /* 12-Month Harvest Bar Chart */
+  .wr-chart-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .wr-chart-title {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 1.04rem;
+    color: #0E4F3C;
+  }
+
+  .wr-chart-sub {
+    font-size: 0.76rem;
+    color: #708A81;
+    margin-top: 2px;
+  }
+
+  .wr-month-inspector {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    background: #FFFFFF;
+    padding: 8px 13px;
+    border-radius: 15px;
+    box-shadow: 0 4px 14px -6px rgba(14, 79, 60, 0.1);
+    flex-wrap: wrap;
+  }
+
+  .wr-insp-month {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 0.88rem;
+    color: #0E4F3C;
+  }
+
+  .wr-insp-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #7BD448;
+  }
+
+  .wr-insp-metrics {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 0.79rem;
+    font-weight: 700;
+  }
+
+  .wr-insp-kwh {
+    color: #0D2920;
+  }
+
+  .wr-insp-credit {
+    color: #0E4F3C;
+    background: #9FE870;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+
+  .wr-bars-stage {
+    position: relative;
+    height: 168px;
+    padding-top: 20px;
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 7px;
+    align-items: end;
+  }
+
+  .wr-avg-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    border-top: 1.5px dashed rgba(14, 79, 60, 0.22);
+    pointer-events: none;
+    transition: bottom 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 1;
+  }
+
+  .wr-avg-label {
+    position: absolute;
+    right: 0;
+    top: -17px;
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    font-weight: 600;
+    color: #708A81;
+    background: #F2F7F5;
+    padding: 0 5px;
+    border-radius: 4px;
+  }
+
+  .wr-month-col {
+    border: none;
+    background: transparent;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 7px;
+    position: relative;
+    z-index: 2;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .wr-bar-track {
+    width: 100%;
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    position: relative;
+  }
+
+  .wr-bar-float {
+    position: absolute;
+    bottom: calc(var(--h, 40%) + 5px);
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    font-weight: 700;
+    color: #0E4F3C;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  .wr-month-col.active .wr-bar-float {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .wr-bar-pill {
+    width: 100%;
+    max-width: 32px;
+    height: var(--h, 40%);
+    min-height: 10px;
+    border-radius: 9px 9px 5px 5px;
+    background: #CBE6D7;
+    transition: height 0.42s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, transform 0.18s ease;
+    position: relative;
+  }
+
+  .wr-bar-pill.summer {
+    background: #7BD49A;
+  }
+
+  .wr-bar-pill.shoulder {
+    background: #A7DCBE;
+  }
+
+  .wr-month-col.active .wr-bar-pill {
+    background: #0E4F3C;
+    box-shadow: 0 8px 16px -6px rgba(14, 79, 60, 0.42);
+    transform: scaleX(1.06);
+  }
+
+  .wr-month-col.active .wr-bar-pill::after {
+    content: '';
+    position: absolute;
+    top: 5px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #9FE870;
+  }
+
+  .wr-month-lbl {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: #708A81;
+  }
+
+  .wr-month-col.active .wr-month-lbl {
+    color: #0E4F3C;
+    font-weight: 800;
+  }
+
+  /* Action Strip */
+  .wr-action-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .wr-cta-primary {
+    border: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    background: #9FE870;
+    color: #09382A;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 0.88rem;
+    padding: 10px 18px;
+    border-radius: 999px;
+    cursor: pointer;
+    box-shadow: 0 8px 18px -8px rgba(123, 212, 72, 0.8);
+  }
+
+  .wr-cta-primary:hover {
+    background: #B2F088;
+    transform: translateY(-1px);
+  }
+
+  .wr-btn-secondary {
+    border: 1px solid rgba(14, 79, 60, 0.16);
+    background: #F2F7F5;
+    color: #0E4F3C;
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 9px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+
+  .wr-btn-secondary:hover {
+    background: #E9F9DF;
+  }
+
+  .wr-action-feedback {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #16664E;
+  }
+
+  /* Modal */
+  .wr-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(9, 56, 42, 0.45);
+    backdrop-filter: blur(8px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    z-index: 100;
+  }
+
+  .wr-modal-backdrop.open {
+    display: flex;
+  }
+
+  .wr-modal-sheet {
+    width: 100%;
+    max-width: 600px;
+    max-height: 88vh;
+    overflow-y: auto;
+    background: #FFFFFF;
+    border-radius: 26px;
+    padding: 24px;
+    box-shadow: 0 28px 60px -16px rgba(9, 56, 42, 0.35);
+  }
+
+  .wr-modal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .wr-modal-head h3 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 1.25rem;
+    color: #0E4F3C;
+  }
+
+  .wr-modal-head p {
+    font-size: 0.8rem;
+    color: #708A81;
+    margin-top: 2px;
+  }
+
+  .wr-modal-close {
+    border: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: #F2F7F5;
+    color: #0E4F3C;
+    font-weight: 700;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .wr-table-wrap {
+    overflow-x: auto;
+    margin-bottom: 16px;
+  }
+
+  .wr-ledger-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+  }
+
+  .wr-ledger-table th {
+    text-align: left;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #708A81;
+    padding: 8px 10px;
+    border-bottom: 1px solid rgba(14, 79, 60, 0.14);
+  }
+
+  .wr-ledger-table td {
+    padding: 8px 10px;
+    border-bottom: 1px solid rgba(14, 79, 60, 0.08);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    color: #0D2920;
+  }
+
+  .wr-ledger-table th:not(:first-child),
+  .wr-ledger-table td:not(:first-child) {
+    text-align: right;
+  }
+
+  .wr-ledger-table tr.breakeven-row {
+    background: #E9F9DF;
+  }
+
+  .wr-ledger-table tr.breakeven-row td {
+    font-weight: 700;
+    color: #0E4F3C;
+  }
+
+  .wr-modal-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .wr-copy-feedback {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #16664E;
+  }
+
+  .wr-modal-btns {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Transparent Collapsible Formula Drawer */
+  .wr-math-drawer {
+    border-top: 1px solid rgba(14, 79, 60, 0.1);
+    padding-top: 10px;
+  }
+
+  .wr-math-summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: #16664E;
+    user-select: none;
+    padding: 2px 2px;
+  }
+
+  .wr-math-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .wr-math-summary:hover {
+    color: #0E4F3C;
+  }
+
+  .wr-math-chevron {
+    font-size: 0.8rem;
+    transition: transform 0.18s ease;
+  }
+
+  .wr-math-drawer[open] .wr-math-chevron {
+    transform: rotate(180deg);
+  }
+
+  .wr-math-body {
+    margin-top: 9px;
+    background: #F2F7F5;
+    border-radius: 13px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .wr-math-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.72rem;
+    line-height: 1.4;
+    border-bottom: 1px dashed rgba(14, 79, 60, 0.09);
+    padding-bottom: 5px;
+  }
+
+  .wr-math-row:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .wr-math-k {
+    font-weight: 700;
+    color: #48635A;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .wr-math-v {
+    font-family: var(--font-mono);
+    font-weight: 600;
+    color: #0D2920;
+    text-align: right;
+    word-break: break-word;
+  }
+
+  /* Live Dynamic Brand ROI Leaderboard */
+  .wr-roi-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .wr-roi-title {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 0.98rem;
+    color: #0E4F3C;
+    line-height: 1.25;
+  }
+
+  .wr-roi-sub {
+    font-size: 0.74rem;
+    color: #708A81;
+    margin-top: 2px;
+  }
+
+  .wr-roi-cols-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1.85fr) 74px 86px 86px 108px;
+    gap: 8px;
+    padding: 0 10px;
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    color: #708A81;
+  }
+
+  .wr-roi-cols-head span:nth-child(2),
+  .wr-roi-cols-head span:nth-child(3),
+  .wr-roi-cols-head span:nth-child(4) {
+    text-align: right;
+  }
+
+  .wr-roi-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .wr-roi-board :global(.wr-roi-row) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.85fr) 74px 86px 86px 108px;
+    gap: 8px;
+    align-items: center;
+    background: #F2F7F5;
+    border: 1px solid rgba(14, 79, 60, 0.08);
+    border-radius: 14px;
+    padding: 9px 10px;
+  }
+
+  .wr-roi-board :global(.wr-roi-row.is-bare) {
+    background: #E9F9DF;
+    border-color: rgba(14, 79, 60, 0.18);
+  }
+
+  .wr-roi-board :global(.wr-roi-kit) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .wr-roi-board :global(.wr-roi-brand-line) {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .wr-roi-board :global(.wr-roi-brand) {
+    font-family: var(--font-display);
+    font-size: 0.83rem;
+    font-weight: 800;
+    color: #0D2920;
+    line-height: 1.15;
+  }
+
+  .wr-roi-board :global(.wr-roi-tag) {
+    font-family: var(--font-mono);
+    font-size: 0.61rem;
+    font-weight: 700;
+    color: #16664E;
+    background: #FFFFFF;
+    border: 1px solid rgba(14, 79, 60, 0.12);
+    border-radius: 999px;
+    padding: 1px 6px;
+    white-space: nowrap;
+  }
+
+  .wr-roi-board :global(.wr-roi-model) {
+    font-size: 0.69rem;
+    color: #48635A;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .wr-roi-board :global(.wr-roi-price) {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #48635A;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .wr-roi-board :global(.wr-roi-payback) {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: #0E4F3C;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .wr-roi-board :global(.wr-roi-net) {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 800;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .wr-roi-board :global(.wr-roi-net.pos) {
+    color: #16664E;
+  }
+
+  .wr-roi-board :global(.wr-roi-net.neg) {
+    color: #9A3412;
+  }
+
+  .wr-roi-board :global(.wr-roi-cta-cell) {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .wr-roi-board :global(.wr-roi-btn) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    background: #0E4F3C;
+    color: #9FE870;
+    font-family: var(--font-display);
+    font-size: 0.71rem;
+    font-weight: 700;
+    padding: 6px 10px;
+    border-radius: 999px;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.16s ease, transform 0.16s ease;
+  }
+
+  .wr-roi-board :global(.wr-roi-btn:hover) {
+    background: #16664E;
+    transform: translateY(-1px);
+  }
+
+  .wr-roi-board :global(.wr-roi-btn.is-sim) {
+    background: #FFFFFF;
+    color: #0E4F3C;
+    border: 1px solid rgba(14, 79, 60, 0.22);
+  }
+
+  .wr-roi-board :global(.wr-roi-btn.is-sim:hover) {
+    background: #9FE870;
+    color: #09382A;
+  }
+
+  .wr-roi-ftc {
+    font-size: 0.67rem;
+    line-height: 1.4;
+    color: #708A81;
+    margin-top: 2px;
+  }
+
+  /* Zero-Intrusive Single-Line Rebate & Price-Drop Email Alert */
+  .wr-modal-alert {
+    background: #F2F7F5;
+    border: 1px solid rgba(14, 79, 60, 0.1);
+    border-radius: 14px;
+    padding: 9px 11px;
+    margin-bottom: 14px;
+  }
+
+  .wr-alert-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .wr-alert-lbl {
+    font-size: 0.73rem;
+    font-weight: 700;
+    color: #0E4F3C;
+    white-space: nowrap;
+  }
+
+  .wr-alert-input {
+    flex: 1 1 170px;
+    min-width: 0;
+    background: #FFFFFF;
+    border: 1px solid rgba(14, 79, 60, 0.18);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 0.76rem;
+    color: #0D2920;
+    outline: none;
+  }
+
+  .wr-alert-input:focus {
+    border-color: #0E4F3C;
+    box-shadow: 0 0 0 2px rgba(159, 232, 112, 0.45);
+  }
+
+  .wr-alert-btn {
+    border: none;
+    background: #0E4F3C;
+    color: #9FE870;
+    font-family: var(--font-display);
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 7px 13px;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .wr-alert-btn:hover {
+    background: #16664E;
+  }
+
+  .wr-alert-btn:disabled {
+    opacity: 0.65;
+    cursor: wait;
+  }
+
+  .wr-alert-msg {
+    flex: 1 1 100%;
+    font-size: 0.71rem;
+    font-weight: 700;
+    line-height: 1.35;
+  }
+
+  .wr-alert-msg:empty {
+    display: none;
+  }
+
+  :global(.wr-alert-msg.is-ok) {
+    color: #16664E;
+  }
+
+  :global(.wr-alert-msg.is-err) {
+    color: #9A3412;
+  }
+
+  /* Responsive Mobile Polish (390px fast key-result + first-fold export) */
+  @media (max-width: 959px) {
+    .wr-app-wrap {
+      padding: 0 16px 20px;
+    }
+
+    .wr-workbench {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .wr-hero-card { order: 1; }
+    .wr-action-strip { order: 2; }
+    .wr-controls { order: 3; }
+    .wr-verdict-card { order: 4; }
+    .wr-chart-card { order: 5; }
+    .wr-roi-board { order: 6; }
+    .wr-alert-strip { order: 7; }
+  }
+
+  @media (max-width: 600px) {
+    .wr-hero-card {
+      padding: 18px 16px 16px;
+      border-radius: 22px;
+    }
+
+    .wr-kpi-strip {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px 10px;
+    }
+
+    .wr-kpi:last-child {
+      grid-column: span 2;
+      padding-top: 9px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      flex-direction: row;
+      align-items: baseline;
+      justify-content: space-between;
+    }
+
+    .wr-controls {
+      padding: 16px 14px;
+      border-radius: 22px;
+      gap: 15px;
+    }
+
+    .wr-orient-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .wr-verdict-metrics {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .wr-chart-card {
+      padding: 16px 12px 14px;
+      border-radius: 22px;
+    }
+
+    .wr-bars-stage {
+      gap: 4px;
+      height: 150px;
+    }
+
+    .wr-month-lbl {
+      font-size: 0.62rem;
+    }
+
+    .wr-action-strip {
+      padding: 11px 12px;
+      border-radius: 18px;
+    }
+
+    .wr-action-left {
+      width: 100%;
+      gap: 6px;
+    }
+
+    .wr-cta-primary {
+      flex: 1 1 100%;
+      width: 100%;
+      padding: 9px 14px;
+      font-size: 0.84rem;
+    }
+
+    .wr-btn-secondary {
+      flex: 1 1 calc(50% - 4px);
+      text-align: center;
+      padding: 7px 8px;
+      font-size: 0.73rem;
+    }
+
+    .wr-preset-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .wr-fine-grid {
+      grid-template-columns: 1fr;
+    }
+
+    .wr-vrec-actions {
+      width: 100%;
+    }
+
+    .wr-vrec-cta,
+    .wr-vrec-cmp {
+      flex: 1 1 auto;
+    }
+
+    .wr-math-row {
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .wr-math-v {
+      text-align: left;
+    }
+
+    .wr-roi-board {
+      padding: 15px 13px 13px;
+      border-radius: 20px;
+    }
+
+    .wr-roi-cols-head {
+      display: none;
+    }
+
+    .wr-roi-board :global(.wr-roi-row) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+      padding: 10px;
+    }
+
+    .wr-roi-board :global(.wr-roi-kit) {
+      grid-column: 1 / -1;
+    }
+
+    .wr-roi-board :global(.wr-roi-price),
+    .wr-roi-board :global(.wr-roi-payback),
+    .wr-roi-board :global(.wr-roi-net) {
+      text-align: left;
+      font-size: 0.74rem;
+    }
+
+    .wr-roi-board :global(.wr-roi-cta-cell) {
+      grid-column: 1 / -1;
+      justify-content: stretch;
+      margin-top: 2px;
+    }
+
+    .wr-roi-board :global(.wr-roi-btn) {
+      width: 100%;
+      padding: 7px 10px;
+    }
+
+    .wr-alert-btn {
+      width: 100%;
+    }
+  }
+</style>

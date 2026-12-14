@@ -1,0 +1,647 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SITE } from '../../config/site';
+import {
+  CITIES,
+  DATA_AUDIT_DATE,
+  DATA_YEAR,
+  computeSolarPayback,
+  formatMoney,
+  formatTariff,
+  getCityLocalizedPath,
+  type CitySpec,
+} from '../../data/solar-data';
+
+type RegionId = 'dach' | 'fr' | 'jp' | 'global';
+
+interface RegionGroup {
+  id: RegionId;
+  title: string;
+  subtitle: string;
+  codes: CitySpec['countryCode'][];
+  simHref: string;
+  simLabel: string;
+}
+
+const REGIONS: RegionGroup[] = [
+  {
+    id: 'dach',
+    title: 'Germany / Austria / Switzerland',
+    subtitle: 'Solarpaket I 800W AC / 2,000Wp DC, Austrian Kleinsterzeugungsanlagen & Swiss 600W ESTI rules',
+    codes: ['DE', 'AT', 'CH'],
+    simHref: '/de/',
+    simLabel: 'Open DE Simulator →',
+  },
+  {
+    id: 'fr',
+    title: 'France',
+    subtitle: 'Enedis CACSI plug-and-play solar modeled at the 2026 EDF Tarif Bleu (~€0.25/kWh)',
+    codes: ['FR'],
+    simHref: '/fr/',
+    simLabel: 'Open FR Simulator →',
+  },
+  {
+    id: 'jp',
+    title: 'Japan',
+    subtitle: 'Off-grid 100V portable solar stations + folding panels (no wall-outlet backfeed permitted)',
+    codes: ['JP'],
+    simHref: '/ja/',
+    simLabel: 'Open JP Simulator →',
+  },
+  {
+    id: 'global',
+    title: 'United States / UK / Spain',
+    subtitle: 'Utah HB 340 plug-in pioneer, high-TOU California/Massachusetts, UK BS 7671 & Spanish 800W autoconsumo',
+    codes: ['US', 'UK', 'ES'],
+    simHref: '/',
+    simLabel: 'Open EN Simulator →',
+  },
+];
+
+const cityRows = CITIES.map((city) => {
+  const isPortableFirst = city.countryCode === 'JP' || (city.countryCode === 'US' && city.slug !== 'salt-lake-city');
+  const bare = computeSolarPayback({
+    citySlug: city.slug,
+    systemKey: 'balcony800',
+    orientation: 'south',
+  });
+  const secondKey = isPortableFirst ? 'portable1000' : 'balcony2000_bat32';
+  const second = computeSolarPayback({
+    citySlug: city.slug,
+    systemKey: secondKey,
+    orientation: 'south',
+  });
+  const simPrefix = city.primaryLocale === 'en' ? '/' : `/${city.primaryLocale}/`;
+  const simUrl = `${simPrefix}?city=${city.slug}&system=${isPortableFirst ? 'portable1000' : second.batteryComparison.verdict === 'worth-it' ? 'balcony2000_bat32' : 'balcony800'}`;
+  const regionId: RegionId =
+    city.countryCode === 'DE' || city.countryCode === 'AT' || city.countryCode === 'CH'
+      ? 'dach'
+      : city.countryCode === 'FR'
+        ? 'fr'
+        : city.countryCode === 'JP'
+          ? 'jp'
+          : 'global';
+
+  return {
+    city,
+    regionId,
+    isPortableFirst,
+    bare,
+    second,
+    secondLabel: isPortableFirst ? 'Portable 1 kWh' : '2,000Wp + 3.2 kWh',
+    simUrl,
+  };
+});
+
+const groupedRegions = REGIONS.map((reg) => {
+  const items = cityRows.filter((r) => reg.codes.includes(r.city.countryCode));
+  const avgYield = Math.round(items.reduce((s, r) => s + r.city.yieldPerKwp, 0) / Math.max(1, items.length));
+  const fastestBare = [...items].sort((a, b) => a.bare.paybackYears - b.bare.paybackYears)[0];
+  return { ...reg, items, avgYield, fastestBare };
+});
+
+const pageTitle = '32-City Balcony Solar Payback Atlas (2026) | WattReturn';
+const pageDesc =
+  'Compare 2026 balcony solar & battery payback across 32 cities in Germany, Austria, Switzerland, France, Japan, US, UK, and Spain using PVGIS sun curves.';
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: '32-City Balcony Solar & Battery Payback Atlas (2026)',
+    description: pageDesc,
+    url: `${SITE.url}/cities/`,
+    dateModified: DATA_AUDIT_DATE,
+    publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: 'Supported 2026 Solar Payback Cities',
+    numberOfItems: CITIES.length,
+    itemListElement: CITIES.map((c, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      name: `${c.name}, ${c.countryName} (${c.yieldPerKwp} kWh/kWp)`,
+      url: `${SITE.url}/cities/${c.slug}/`,
+    })),
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE.url}/` },
+      { '@type': 'ListItem', position: 2, name: '32-City Solar Atlas', item: `${SITE.url}/cities/` },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: [
+      {
+        '@type': 'Question',
+        name: 'How are the 32 city solar yields calculated?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'Every city uses annual specific yield (kWh/kWp at South 30° tilt) calibrated to European PVGIS and regional solar irradiance baselines, paired with 12-month seasonal distribution curves, 800W AC inverter clipping math, and verified 2026 local residential electricity tariffs.',
+        },
+      },
+      {
+        '@type': 'Question',
+        name: 'Why do German cities pay back faster than French or Japanese cities?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'Germany combines legal 800W AC / 2,000Wp DC plug-in kits with €0.36–€0.38/kWh retail tariffs. France pays ~€0.25/kWh (EDF Tarif Bleu), stretching payback by roughly 1 year, while Japan prohibits 100V wall-outlet backfeed and requires higher-cost off-grid portable power stations.',
+        },
+      },
+      {
+        '@type': 'Question',
+        name: 'Can I customize my electricity tariff and panel tilt for any city?',
+        acceptedAnswer: {
+          '@type': 'Answer',
+          text: 'Yes. Click any city card or simulator link to pre-load that city’s solar curve, currency, and local tariff in the interactive WattReturn calculator, where you can adjust tariff, tilt (South 30°, East–West 15°, Vertical 90°), and daytime usage.',
+        },
+      },
+    ],
+  },
+];
+
+const hreflangLinks = [
+  { lang: 'en', href: `${SITE.url}/cities/` },
+  { lang: 'de', href: `${SITE.url}/de/staedte/` },
+  { lang: 'fr', href: `${SITE.url}/fr/villes/` },
+  { lang: 'ja', href: `${SITE.url}/ja/cities/` },
+  { lang: 'x-default', href: `${SITE.url}/cities/` },
+];
+
+const nextSteps = [
+  {
+    href: '/',
+    label: 'Live Calculator',
+    title: 'Run Custom Balcony Solar Math',
+    desc: 'Adjust tariff, tilt angle, daytime usage, and 800W clipping live in your browser.',
+  },
+  {
+    href: '/compare/',
+    label: 'Hardware Verdicts',
+    title: 'Compare 2026 Solar Battery Kits',
+    desc: 'Anker SOLIX vs EcoFlow vs Zendure vs Jackery vs BLUETTI side-by-side ROI.',
+  },
+  {
+    href: '/resources/',
+    label: 'Technical Guides',
+    title: 'Battery vs No-Battery Deep Dives',
+    desc: '8 verified 2026 guides covering Solarpaket I, CACSI, Japan off-grid, and Utah HB 340.',
+  },
+];
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDesc}
+  hreflangLinks={hreflangLinks}
+  pageType="cities-atlas"
+  jsonLd={jsonLd}
+  nextSteps={nextSteps}
+>
+  <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 space-y-10">
+    <!-- Hero Banner (12-Nordic-Consumer Forest & Mist) -->
+    <section
+      data-track-sec="cities_hero"
+      class="rounded-[24px] p-6 sm:p-10 text-white shadow-[var(--shadow-hero)]"
+      style="background: linear-gradient(135deg, #0E4F3C 0%, #09382A 100%);"
+    >
+      <div class="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-wider">
+        <span class="rounded-full px-3 py-1" style="background: rgba(159, 232, 112, 0.18); color: #9FE870;">
+          {DATA_YEAR} PVGIS & Tariff Atlas
+        </span>
+        <span class="rounded-full px-3 py-1" style="background: rgba(255,255,255,0.1); color: #E9F9DF;">
+          32 Cities · 8 Countries · Native Currencies
+        </span>
+      </div>
+
+      <h1 class="mt-4 font-display text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-[1.08]">
+        32-City Balcony Solar & Battery Payback Atlas (2026)
+      </h1>
+      <p class="mt-3 max-w-3xl text-sm sm:text-base leading-relaxed" style="color: #D7EBE3;">
+        Every city below is pre-computed with local 2026 retail tariffs, 12-month irradiance curves, and 800W AC inverter
+        clipping. Compare bare 880Wp starter payback against 2,000Wp + 3.2 kWh storage (EU) or 1 kWh portable off-grid
+        stations (Japan & US) before spending a single euro, dollar, or yen.
+      </p>
+
+      <div class="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
+        <div class="rounded-2xl p-3.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">Fastest Bare Payback</div>
+          <div class="mt-1 font-mono text-xl font-bold tabular-nums" style="color: #9FE870;">1.9 – 2.4 yrs</div>
+          <div class="text-xs" style="color: #D7EBE3;">Munich, Freiburg, Madrid</div>
+        </div>
+        <div class="rounded-2xl p-3.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">Sunniest Major Hub</div>
+          <div class="mt-1 font-mono text-xl font-bold tabular-nums" style="color: #9FE870;">1,680 kWh/kWp</div>
+          <div class="text-xs" style="color: #D7EBE3;">Los Angeles ($0.38/kWh)</div>
+        </div>
+        <div class="rounded-2xl p-3.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">EU Battery Sweet Spot</div>
+          <div class="mt-1 font-mono text-xl font-bold tabular-nums" style="color: #9FE870;">≥ €0.33/kWh</div>
+          <div class="text-xs" style="color: #D7EBE3;">4 panels + smart meter</div>
+        </div>
+        <div class="rounded-2xl p-3.5" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">Data Audit</div>
+          <div class="mt-1 font-mono text-xl font-bold tabular-nums" style="color: #9FE870;">{DATA_AUDIT_DATE}</div>
+          <div class="text-xs" style="color: #D7EBE3;">58% daytime baseline</div>
+        </div>
+      </div>
+
+      <!-- Interactive Filter Bar -->
+      <div class="mt-6 flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+        <label class="relative flex-1">
+          <span class="sr-only">Filter cities by name, country, or currency</span>
+          <input
+            id="cityFilterInput"
+            name="city_filter"
+            type="search"
+            autocomplete="off"
+            placeholder="Filter 32 cities (e.g., Munich, Paris, Tokyo, Utah, CHF)..."
+            class="w-full rounded-full px-4 py-2.5 text-sm font-medium outline-none transition"
+            style="background: #FFFFFF; color: #0D2920; border: 2px solid rgba(159,232,112,0.5);"
+          />
+        </label>
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Filter by region">
+          <button
+            type="button"
+            data-region-btn="all"
+            class="region-filter-btn spring-press rounded-full px-3.5 py-2 text-xs font-bold cursor-pointer"
+            style="background: #9FE870; color: #09382A;"
+          >
+            All (32)
+          </button>
+          <button
+            type="button"
+            data-region-btn="dach"
+            class="region-filter-btn spring-press rounded-full px-3 py-2 text-xs font-semibold cursor-pointer"
+            style="background: rgba(255,255,255,0.12); color: #FFFFFF;"
+          >
+            DE/AT/CH (13)
+          </button>
+          <button
+            type="button"
+            data-region-btn="fr"
+            class="region-filter-btn spring-press rounded-full px-3 py-2 text-xs font-semibold cursor-pointer"
+            style="background: rgba(255,255,255,0.12); color: #FFFFFF;"
+          >
+            France (6)
+          </button>
+          <button
+            type="button"
+            data-region-btn="jp"
+            class="region-filter-btn spring-press rounded-full px-3 py-2 text-xs font-semibold cursor-pointer"
+            style="background: rgba(255,255,255,0.12); color: #FFFFFF;"
+          >
+            Japan (5)
+          </button>
+          <button
+            type="button"
+            data-region-btn="global"
+            class="region-filter-btn spring-press rounded-full px-3 py-2 text-xs font-semibold cursor-pointer"
+            style="background: rgba(255,255,255,0.12); color: #FFFFFF;"
+          >
+            US/UK/ES (8)
+          </button>
+        </div>
+      </div>
+      <p id="cityFilterStatus" class="mt-2.5 text-xs font-mono" style="color: #B7D9CC;">
+        Showing all 32 cities across 4 regions.
+      </p>
+    </section>
+
+    <!-- Regional Summary Benchmark Table -->
+    <section data-track-sec="regional_summary" class="space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+            2026 Regional Payback Snapshot
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            Side-by-side average specific yield, fastest 880Wp starter payback, and regulatory regime across all four regions.
+          </p>
+        </div>
+        <a href="/compare/" class="text-xs font-bold underline underline-offset-4" style="color: var(--forest);">
+          Compare Top 5 Hardware Brands →
+        </a>
+      </div>
+
+      <div class="overflow-x-auto rounded-[18px] border" style="border-color: var(--border-subtle); background: #FFFFFF;">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: var(--bg-mist); color: var(--ink-secondary); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3 font-bold">Region</th>
+              <th class="px-4 py-3 font-bold">Cities</th>
+              <th class="px-4 py-3 font-bold">Avg Yield (South 30°)</th>
+              <th class="px-4 py-3 font-bold">Fastest 880Wp City</th>
+              <th class="px-4 py-3 font-bold">Primary Grid Rule</th>
+              <th class="px-4 py-3 font-bold text-right">Simulator</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {groupedRegions.map((reg) => (
+              <tr class="hover:bg-[#F8FBFA] transition-colors">
+                <td class="px-4 py-3 font-bold" style="color: var(--ink-primary);">{reg.title}</td>
+                <td class="px-4 py-3 font-mono tabular-nums">{reg.items.length}</td>
+                <td class="px-4 py-3 font-mono tabular-nums font-semibold" style="color: var(--forest);">
+                  {reg.avgYield.toLocaleString('en-US')} kWh/kWp
+                </td>
+                <td class="px-4 py-3">
+                  {reg.fastestBare ? (
+                    <a href={`/cities/${reg.fastestBare.city.slug}/`} class="font-semibold underline underline-offset-2" style="color: var(--forest);">
+                      {reg.fastestBare.city.name} ({reg.fastestBare.bare.paybackYears.toFixed(1)} yrs)
+                    </a>
+                  ) : '-'}
+                </td>
+                <td class="px-4 py-3 text-xs" style="color: var(--ink-secondary);">
+                  {reg.id === 'dach'
+                    ? 'DE/AT 800W AC · CH 600W ESTI'
+                    : reg.id === 'fr'
+                      ? 'Enedis CACSI · €0.25/kWh EDF'
+                      : reg.id === 'jp'
+                        ? 'Off-grid 100V portable only'
+                        : 'UT HB 340 / ES 800W / US off-grid'}
+                </td>
+                <td class="px-4 py-3 text-right whitespace-nowrap">
+                  <a href={reg.simHref} class="text-xs font-bold" style="color: var(--forest);">
+                    {reg.simLabel}
+                  </a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Region-Grouped 32-City Cards -->
+    <div id="cityAtlasGroups" class="space-y-10">
+      {groupedRegions.map((reg) => (
+        <section
+          data-region-group={reg.id}
+          data-track-sec={`region_${reg.id}`}
+          class="space-y-4"
+        >
+          <div class="flex flex-wrap items-end justify-between gap-2 border-b pb-3" style="border-color: var(--border-subtle);">
+            <div>
+              <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+                {reg.title}
+              </h2>
+              <p class="mt-0.5 text-xs sm:text-sm" style="color: var(--ink-secondary);">
+                {reg.subtitle}
+              </p>
+            </div>
+            <a
+              href={reg.simHref}
+              class="ui-btn-forest px-4 py-2 text-xs whitespace-nowrap"
+            >
+              {reg.simLabel}
+            </a>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {reg.items.map(({ city, bare, second, secondLabel, isPortableFirst, simUrl }) => {
+              const nativePath = getCityLocalizedPath(city.slug);
+              const searchHaystack = `${city.name} ${city.localName} ${city.countryName} ${city.countryCode} ${city.currency} ${city.slug}`.toLowerCase();
+              const batVerdictLabel = isPortableFirst
+                ? 'Off-grid + backup'
+                : second.batteryComparison.verdict === 'worth-it'
+                  ? 'Battery pays off'
+                  : second.batteryComparison.verdict === 'borderline'
+                    ? 'Battery borderline'
+                    : 'Skip battery';
+              const batBadgeBg = isPortableFirst
+                ? '#F2F7F5'
+                : second.batteryComparison.verdict === 'worth-it'
+                  ? '#E9F9DF'
+                  : '#FEF3C7';
+              const batBadgeInk = isPortableFirst
+                ? '#0E4F3C'
+                : second.batteryComparison.verdict === 'worth-it'
+                  ? '#09382A'
+                  : '#92400E';
+
+              return (
+                <article
+                  data-city-card
+                  data-region={reg.id}
+                  data-search={searchHaystack}
+                  class="rounded-[18px] p-5 flex flex-col justify-between gap-4 transition hover:-translate-y-0.5"
+                  style="background: var(--bg-mist); border: 1px solid var(--border-subtle);"
+                >
+                  <div class="space-y-3">
+                    <div class="flex items-start justify-between gap-2">
+                      <div>
+                        <div class="flex items-center gap-2">
+                          <h3 class="font-display text-lg font-bold leading-tight" style="color: var(--ink-primary);">
+                            <a href={`/cities/${city.slug}/`} class="hover:underline underline-offset-2">
+                              {city.name}
+                            </a>
+                          </h3>
+                          <span class="rounded-full px-2 py-0.5 font-mono text-[10px] font-bold" style="background: #FFFFFF; color: var(--forest); border: 1px solid var(--border-subtle);">
+                            {city.countryCode}
+                          </span>
+                          {nativePath && (
+                            <a
+                              href={nativePath}
+                              class="rounded-full px-2 py-0.5 font-mono text-[10px] font-extrabold transition hover:opacity-85"
+                              style="background: #0E4F3C; color: #9FE870;"
+                              title={`Open native ${city.primaryLocale.toUpperCase()} page for ${city.localName}`}
+                            >
+                              {city.primaryLocale.toUpperCase()}
+                            </a>
+                          )}
+                        </div>
+                        <p class="text-xs mt-0.5" style="color: var(--ink-muted);">
+                          {city.localName !== city.name ? `${city.localName} · ` : ''}{city.countryName}
+                        </p>
+                      </div>
+                      <span
+                        class="rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap"
+                        style={`background: ${batBadgeBg}; color: ${batBadgeInk};`}
+                      >
+                        {batVerdictLabel}
+                      </span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 rounded-xl p-3" style="background: #FFFFFF; border: 1px solid var(--border-subtle);">
+                      <div>
+                        <div class="text-[10px] uppercase tracking-wider font-semibold" style="color: var(--ink-muted);">
+                          PVGIS Yield
+                        </div>
+                        <div class="font-mono text-sm font-bold tabular-nums" style="color: var(--forest);">
+                          {city.yieldPerKwp.toLocaleString('en-US')} kWh/kWp
+                        </div>
+                      </div>
+                      <div>
+                        <div class="text-[10px] uppercase tracking-wider font-semibold" style="color: var(--ink-muted);">
+                          2026 Tariff
+                        </div>
+                        <div class="font-mono text-sm font-bold tabular-nums" style="color: var(--ink-primary);">
+                          {formatTariff(city.defaultTariff, city.currency)}
+                        </div>
+                      </div>
+                      <div>
+                        <div class="text-[10px] uppercase tracking-wider font-semibold" style="color: var(--ink-muted);">
+                          880Wp Bare
+                        </div>
+                        <div class="font-mono text-sm font-bold tabular-nums" style="color: var(--forest);">
+                          {bare.paybackYears.toFixed(1)} yrs
+                          <span class="text-[11px] font-normal" style="color: var(--ink-muted);">
+                            ({formatMoney(Math.round(bare.year1SavingsLocal), city.currency)}/yr)
+                          </span>
+                        </div>
+                      </div>
+                      <div>
+                        <div class="text-[10px] uppercase tracking-wider font-semibold" style="color: var(--ink-muted);">
+                          {secondLabel}
+                        </div>
+                        <div class="font-mono text-sm font-bold tabular-nums" style="color: var(--ink-primary);">
+                          {second.paybackYears.toFixed(1)} yrs
+                          <span class="text-[11px] font-normal" style="color: var(--ink-muted);">
+                            ({formatMoney(Math.round(second.year1SavingsLocal), city.currency)}/yr)
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <p class="text-xs leading-relaxed line-clamp-2" style="color: var(--ink-secondary);">
+                      {city.uniqueInsight}
+                    </p>
+                  </div>
+
+                  <div class="flex items-center justify-between gap-2 pt-2 border-t" style="border-color: var(--border-subtle);">
+                    <a
+                      href={`/cities/${city.slug}/`}
+                      class="text-xs font-bold hover:underline underline-offset-2"
+                      style="color: var(--forest);"
+                    >
+                      Full 6-Tier Breakdown →
+                    </a>
+                    <a
+                      href={simUrl}
+                      class="rounded-full px-3 py-1.5 text-[11px] font-extrabold transition"
+                      style="background: #9FE870; color: #09382A;"
+                    >
+                      Simulate
+                    </a>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      ))}
+    </div>
+
+    <div id="cityFilterEmpty" class="hidden rounded-2xl p-8 text-center" style="background: var(--bg-mist); border: 1px solid var(--border-subtle);">
+      <p class="font-display text-lg font-bold" style="color: var(--ink-primary);">
+        No matching city found in the 32-city atlas.
+      </p>
+      <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+        Pick the closest latitude climate in our live simulator and enter your exact local electricity tariff.
+      </p>
+      <a href="/" class="ui-btn-primary inline-block mt-4 px-5 py-2.5 text-xs">
+        Open Custom Tariff Simulator →
+      </a>
+    </div>
+
+    <!-- Methodology & Reading Guide -->
+    <section
+      data-track-sec="atlas_methodology"
+      class="rounded-[20px] p-6 sm:p-8 space-y-4"
+      style="background: var(--bg-mist); border: 1px solid var(--border-subtle);"
+    >
+      <h2 class="font-display text-xl sm:text-2xl font-bold" style="color: var(--ink-primary);">
+        How We Model All 32 Cities (2026 Assumptions)
+      </h2>
+      <ul class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm leading-relaxed" style="color: var(--ink-secondary);">
+        <li class="rounded-xl bg-white p-4 border" style="border-color: var(--border-subtle);">
+          <strong class="block mb-1" style="color: var(--ink-primary);">1. PVGIS-Aligned Seasonal Sun Curves</strong>
+          Every city uses a region-specific 12-month profile (from maritime North Europe to Alpine foothills and Pacific Japan) rather than flat annual averages.
+        </li>
+        <li class="rounded-xl bg-white p-4 border" style="border-color: var(--border-subtle);">
+          <strong class="block mb-1" style="color: var(--ink-primary);">2. Real 800W AC Inverter Clipping</strong>
+          Arrays over 920Wp DC on an 800W inverter model realistic midday clipping (up to 9–11% bare, reduced 70% when paired with DC-coupled LFP storage).
+        </li>
+        <li class="rounded-xl bg-white p-4 border" style="border-color: var(--border-subtle);">
+          <strong class="block mb-1" style="color: var(--ink-primary);">3. Honest Marginal Battery Audit</strong>
+          We isolate the extra cost of storage against the extra kWh saved at 88% LFP round-trip efficiency, flagging cities where bare panels win.
+        </li>
+        <li class="rounded-xl bg-white p-4 border" style="border-color: var(--border-subtle);">
+          <strong class="block mb-1" style="color: var(--ink-primary);">4. Local Grid Law & Tariff Inflation</strong>
+          Default figures assume 58% daytime home usage, +2.5%/yr tariff escalation, 0.5%/yr panel fade (0.85% with LFP), and zero unpaid export credit on plug-in kits.
+        </li>
+      </ul>
+      <div class="flex flex-wrap items-center gap-3 pt-2 text-xs">
+        <span style="color: var(--ink-muted);">Deep-link parameter format:</span>
+        <code class="rounded-lg px-2.5 py-1 font-mono" style="background: #FFFFFF; color: var(--forest); border: 1px solid var(--border-subtle);">
+          /?city=munich&amp;system=balcony2000_bat32&amp;orient=south
+        </code>
+        <a href="/resources/battery-vs-no-battery-800w-payback/" class="font-bold underline underline-offset-2" style="color: var(--forest);">
+          Read Battery vs No-Battery Guide →
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <script is:inline>
+    (function () {
+      var input = document.getElementById('cityFilterInput');
+      var status = document.getElementById('cityFilterStatus');
+      var empty = document.getElementById('cityFilterEmpty');
+      var buttons = Array.prototype.slice.call(document.querySelectorAll('[data-region-btn]'));
+      var groups = Array.prototype.slice.call(document.querySelectorAll('[data-region-group]'));
+      var cards = Array.prototype.slice.call(document.querySelectorAll('[data-city-card]'));
+      var activeRegion = 'all';
+
+      function applyFilter() {
+        var q = (input && input.value ? input.value : '').trim().toLowerCase();
+        var visibleCount = 0;
+
+        cards.forEach(function (card) {
+          var reg = card.getAttribute('data-region') || '';
+          var hay = card.getAttribute('data-search') || '';
+          var matchRegion = activeRegion === 'all' || reg === activeRegion;
+          var matchText = !q || hay.indexOf(q) !== -1;
+          var show = matchRegion && matchText;
+          card.classList.toggle('hidden', !show);
+          if (show) visibleCount++;
+        });
+
+        groups.forEach(function (g) {
+          var anyVisible = g.querySelector('[data-city-card]:not(.hidden)');
+          g.classList.toggle('hidden', !anyVisible);
+        });
+
+        if (empty) empty.classList.toggle('hidden', visibleCount > 0);
+        if (status) {
+          status.textContent =
+            visibleCount === cards.length
+              ? 'Showing all ' + cards.length + ' cities across 4 regions.'
+              : 'Showing ' + visibleCount + ' of ' + cards.length + ' cities.';
+        }
+      }
+
+      buttons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activeRegion = btn.getAttribute('data-region-btn') || 'all';
+          buttons.forEach(function (b) {
+            var isAct = b === btn;
+            b.style.background = isAct ? '#9FE870' : 'rgba(255,255,255,0.12)';
+            b.style.color = isAct ? '#09382A' : '#FFFFFF';
+          });
+          applyFilter();
+        });
+      });
+
+      if (input) {
+        input.addEventListener('input', applyFilter);
+      }
+    })();
+  </script>
+</BaseLayout>

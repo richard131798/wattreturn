@@ -1,0 +1,565 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { SITE } from '../../../config/site';
+import {
+  DATA_AUDIT_DATE,
+  DATA_YEAR,
+  HARDWARE_BY_SLUG,
+  LOCALIZED_COMPARES,
+  computeSolarPayback,
+  formatMoney,
+  type HardwareKitSpec,
+  type LocalizedCompareSpec,
+} from '../../../data/solar-data';
+
+export function getStaticPaths() {
+  return LOCALIZED_COMPARES.filter((c) => c.locale === 'ja').map((cmp) => ({
+    params: { slug: cmp.slug },
+    props: { cmp },
+  }));
+}
+
+interface Props {
+  cmp: LocalizedCompareSpec;
+}
+
+const { cmp } = Astro.props;
+const left = HARDWARE_BY_SLUG[cmp.leftSlug];
+const right = HARDWARE_BY_SLUG[cmp.rightSlug];
+const winner = HARDWARE_BY_SLUG[cmp.winnerSlug];
+
+const pageTitle = cmp.title;
+const pageDesc = cmp.metaDesc.length <= 158 ? cmp.metaDesc : cmp.metaDesc.slice(0, 155) + '…';
+
+const hreflangLinks = [
+  { lang: 'ja', href: `${SITE.url}/ja/compare/${cmp.slug}/` },
+  { lang: 'en', href: `${SITE.url}/compare/${cmp.enSlug}/` },
+  { lang: 'x-default', href: `${SITE.url}/compare/${cmp.enSlug}/` },
+];
+
+// Live Tokyo & Osaka 10-Year Payback Benchmarks (JPY)
+const tokyoRes = computeSolarPayback({ citySlug: 'tokyo', systemKey: 'portable1000', orientation: 'south', currency: 'JPY' });
+const osakaRes = computeSolarPayback({ citySlug: 'osaka', systemKey: 'portable1000', orientation: 'south', currency: 'JPY' });
+const sapporoRes = computeSolarPayback({ citySlug: 'sapporo', systemKey: 'portable1000', orientation: 'south', currency: 'JPY' });
+
+const jpBenchmarks = [
+  { cityLabel: '東京（東京電力エリア）', slug: 'tokyo', res: tokyoRes },
+  { cityLabel: '大阪（関西電力エリア）', slug: 'osaka', res: osakaRes },
+  { cityLabel: '札幌（北海道電力エリア）', slug: 'sapporo', res: sapporoRes },
+];
+
+// Japanese Spec Comparison Table
+const specRows = [
+  { label: '代表モデル（日本正規）', l: left.flagshipModel, r: right.flagshipModel },
+  { label: '日本実売価格目安（税込）', l: left.priceJpy, r: right.priceJpy },
+  { label: '室内充電時の静音性', l: '30dB未満（静音充電モード）', r: '約35〜42dB（急速充電時はファン音あり）' },
+  { label: '最大ソーラー入力', l: `${left.maxSolarInputW} W（${left.mpptCount} MPPT）`, r: `${right.maxSolarInputW} W（${right.mpptCount} MPPT）` },
+  { label: '基本・拡張バッテリー容量', l: `${left.baseBatteryKwh} kWh（最大 ${left.maxBatteryKwh} kWh）`, r: `${right.baseBatteryKwh} kWh（最大 ${right.maxBatteryKwh} kWh）` },
+  { label: 'AC定格出力（日本100V）', l: `${left.acOutputW} W（50/60Hz切替）`, r: `${right.acOutputW} W（DELTA系は1,500W〜）` },
+  { label: '防水・防塵性能（IP）', l: left.ipRating, r: right.ipRating },
+  { label: '低温環境保護（冬季）', l: '室内充電推奨（0℃以下保護）', r: '低温保護＋上位機は自己発熱対応' },
+  { label: 'アプリ・充放電制御', l: 'パススルー＋アプリ予約充電', r: '時間帯別TOU・スマートプラグ連携が充実' },
+  { label: '国内メーカー保証', l: `${left.warrantyYears} 年（日本窓口）`, r: `${right.warrantyYears} 年（製品登録条件あり）` },
+];
+
+const JA_BRAND_COPY: Record<
+  HardwareKitSpec['slug'],
+  { badge: string; summary: string; pros: string[]; cons: string[]; skip: string; affSlug: string }
+> = {
+  jackery: {
+    badge: '賃貸・静音No.1',
+    summary: '日本の1LDKや寝室でも気になりにくい静音充電（30dB未満）と軽量設計、IP68防水の折りたたみSolarSagaパネルが強み。国内サポート網と防災用途の信頼性で選ばれます。',
+    pros: [
+      '充電時30dB未満の静音モードでワンルームや在宅ワーク机の下に置きやすい',
+      '緊急AC急速充電（約1時間）で台風・地震前の事前満充電がスムーズ',
+      '4,000サイクル長寿命LFP電池と充実した日本国内サポート体制',
+    ],
+    cons: [
+      '高出力ソーラー多並列の拡張性ではEcoFlow上位モデルに一歩譲る',
+      '電気代削減だけで回収するには約8〜11年かかるため防災価値の加味が必須',
+    ],
+    skip: 'ベランダに800W以上の大型パネルを常設して毎日大量に発電・充放電したいヘビーユーザーにはEcoFlowが向きます。',
+    affSlug: 'jackery-jp',
+  },
+  ecoflow: {
+    badge: '高入力・アプリ最強',
+    summary: '高いソーラー入力性能とアプリの時間帯別充放電スケジュールが強み。在宅ワーク電源の毎日オフグリッド化や将来的な大容量拡張まで視野に入れるユーザー向けです。',
+    pros: [
+      '高いソーラー充電入力で晴天時の短時間リカバリー効率に優れる',
+      '専用アプリで充電上限・出力スケジュール・時間帯別制御が細かく組める',
+      '拡張バッテリーやスマートプラグを含めたエコシステムが非常に広い',
+    ],
+    cons: [
+      '急速充電時の冷却ファン音がJackeryの静音モードより大きく感じやすい',
+      '高機能なアプリ連携はクラウド接続を前提とする機能が多い',
+    ],
+    skip: 'アプリ設定を一切触らず、静かに防災備蓄＋週末キャンプ用として使いたい方にはJackeryの方がシンプルです。',
+    affSlug: 'ecoflow-jp',
+  },
+  'anker-solix': { badge: '欧州向け', summary: '', pros: [], cons: [], skip: '', affSlug: 'anker-solix' },
+  zendure: { badge: '欧州向け', summary: '', pros: [], cons: [], skip: '', affSlug: 'zendure' },
+  bluetti: { badge: '2,400W', summary: '', pros: [], cons: [], skip: '', affSlug: 'bluetti-jp' },
+};
+
+const faqs = [
+  ...cmp.faqs,
+  {
+    q: '東京と大阪では、Jackery・EcoFlowの年間節電額はどれくらい違いますか？',
+    a: `400Wソーラーパネル＋1kWhクラスを南向き30°で運用した場合、東京（¥37/kWh）は年間約${formatMoney(Math.round(tokyoRes.year1SavingsLocal), 'JPY')}（回収約${tokyoRes.paybackYears.toFixed(1)}年）、大阪（¥34/kWh）は年間約${formatMoney(Math.round(osakaRes.year1SavingsLocal), 'JPY')}（回収約${osakaRes.paybackYears.toFixed(1)}年）が現実的な目安です。`,
+  },
+];
+
+const articleLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Article',
+  headline: cmp.h1,
+  description: pageDesc,
+  inLanguage: 'ja',
+  datePublished: DATA_AUDIT_DATE,
+  dateModified: DATA_AUDIT_DATE,
+  author: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+  publisher: { '@type': 'Organization', name: SITE.name, url: SITE.url },
+  mainEntityOfPage: `${SITE.url}/ja/compare/${cmp.slug}/`,
+};
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: '日本シミュレーター', item: `${SITE.url}/ja/` },
+    { '@type': 'ListItem', position: 2, name: '比較一覧', item: `${SITE.url}/compare/` },
+    { '@type': 'ListItem', position: 3, name: 'Jackery vs EcoFlow', item: `${SITE.url}/ja/compare/${cmp.slug}/` },
+  ],
+};
+
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqs.map((f) => ({
+    '@type': 'Question',
+    name: f.q,
+    acceptedAnswer: { '@type': 'Answer', text: f.a },
+  })),
+};
+
+const nextSteps = [
+  {
+    href: '/ja/cities/tokyo/',
+    label: '東京エリア試算',
+    title: '東京の太陽光・ポタ電 節電試算',
+    desc: '¥37/kWhでの月別発電量、停電時の冷蔵庫稼働時間とシミュレーター。',
+  },
+  {
+    href: '/ja/cities/osaka/',
+    label: '大阪エリア試算',
+    title: '大阪の太陽光・ポタ電 節電試算',
+    desc: '関西電力¥34/kWhと瀬戸内の豊富な日射量でリアル試算。',
+  },
+  {
+    href: '/resources/portable-solar-payback-japan-2026/',
+    label: '日本ガイド',
+    title: 'ポタ電＋太陽光は元が取れる？',
+    desc: '回収年数を縮める毎日サイクル運用の3つの鉄則。',
+  },
+];
+---
+
+<BaseLayout
+  lang="ja"
+  title={pageTitle}
+  description={pageDesc}
+  hreflangLinks={hreflangLinks}
+  jsonLd={[articleLd, breadcrumbLd, faqLd]}
+  pageType="compare-ja"
+  nextSteps={nextSteps}
+>
+  <div class="mx-auto max-w-6xl px-4 py-7 sm:px-6 sm:py-10 space-y-10">
+    <!-- Breadcrumb -->
+    <nav aria-label="パンくずリスト" class="flex flex-wrap items-center gap-2 text-xs font-medium" style="color: var(--ink-muted);">
+      <a href="/ja/" class="hover:underline">日本シミュレーター</a>
+      <span>/</span>
+      <a href="/compare/" class="hover:underline">製品比較</a>
+      <span>/</span>
+      <span class="font-semibold" style="color: var(--ink-primary);">Jackery vs EcoFlow</span>
+    </nav>
+
+    <!-- Winner-First Verdict Hero (#0E4F3C + #9FE870 Badge) -->
+    <section
+      data-track-sec="ja_compare_winner_hero"
+      class="rounded-[24px] p-6 sm:p-9 text-white shadow-[var(--shadow-hero)]"
+      style="background: linear-gradient(135deg, #0E4F3C 0%, #09382A 100%);"
+    >
+      <div class="flex flex-wrap items-center gap-2 text-xs font-bold">
+        <span class="rounded-full px-3.5 py-1 tracking-wider" style="background: #9FE870; color: #09382A;">
+          結論ファースト · 賃貸総合1位: {winner.brand}
+        </span>
+        <span class="rounded-full px-3 py-1 font-mono" style="background: rgba(255,255,255,0.12); color: #E9F9DF;">
+          検証日 {DATA_AUDIT_DATE} · 日本100V正規
+        </span>
+      </div>
+
+      <h1 class="mt-4 font-display text-2xl sm:text-4xl font-extrabold tracking-tight leading-[1.15]">
+        {cmp.h1}
+      </h1>
+
+      <p class="mt-3 text-base sm:text-lg font-bold leading-snug" style="color: #9FE870;">
+        {cmp.winnerHeadline}
+      </p>
+
+      <p class="mt-2.5 max-w-3xl text-sm sm:text-base leading-relaxed" style="color: #D7EBE3;">
+        {cmp.verdictSummary}
+      </p>
+
+      <!-- Dual Regional JP CTAs -->
+      <div class="mt-6 flex flex-wrap items-center gap-3">
+        <a
+          href="/api/go?p=jackery-jp&pos=ja_cmp_je"
+          target="_blank"
+          rel="sponsored nofollow noopener"
+          class="ui-btn-primary spring-press inline-flex items-center gap-2 px-5 py-3 text-sm"
+        >
+          Jackery 日本公式を見る（{left.priceJpy}） →
+        </a>
+        <a
+          href="/api/go?p=ecoflow-jp&pos=ja_cmp_je"
+          target="_blank"
+          rel="sponsored nofollow noopener"
+          class="rounded-full px-5 py-3 text-sm font-bold transition hover:bg-white/20"
+          style="background: rgba(255,255,255,0.14); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.22);"
+        >
+          EcoFlow 日本公式を見る（{right.priceJpy}） →
+        </a>
+        <a
+          href={cmp.presetUrl}
+          class="text-xs font-bold underline underline-offset-4 ml-1"
+          style="color: #E9F9DF;"
+        >
+          東京単価で試算する →
+        </a>
+      </div>
+
+      <p class="mt-4 text-[11px]" style="color: #B7D9CC;">
+        <strong>広告・PR表記：</strong><code class="font-mono">/api/go</code> 経由のリンクは日本公式ストアのアフィリエイト広告を含みますが、購入者の追加負担はありません。
+      </p>
+    </section>
+
+    <!-- Japanese Spec Comparison Table -->
+    <section data-track-sec="ja_compare_spec_matrix" class="space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 class="font-display text-2xl sm:text-3xl font-bold" style="color: var(--ink-primary);">
+            Jackery vs EcoFlow 主要スペック比較表（{DATA_YEAR}）
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            日本の賃貸マンション運用で重要な静音性・ソーラー入力・100V出力・国内保証を並べて比較します。
+          </p>
+        </div>
+        <a href={`/compare/${cmp.enSlug}/`} hreflang="en" class="text-xs font-semibold underline underline-offset-4" style="color: var(--ink-muted);">
+          English version →
+        </a>
+      </div>
+
+      <div class="overflow-x-auto rounded-[18px] border shadow-[var(--shadow-soft)]" style="border-color: var(--border-subtle); background: #FFFFFF;">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: var(--bg-mist); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3.5 font-bold" style="color: var(--ink-secondary);">比較項目</th>
+              <th class="px-4 py-3.5 font-bold" style="color: var(--ink-primary);">
+                {left.brand}
+                <span class="ml-1.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold" style="background: #9FE870; color: #09382A;">
+                  静音・賃貸推奨
+                </span>
+              </th>
+              <th class="px-4 py-3.5 font-bold" style="color: var(--ink-primary);">
+                {right.brand}
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {specRows.map((row) => (
+              <tr class="hover:bg-[#F9FCFB]">
+                <td class="px-4 py-3 font-semibold" style="color: var(--ink-secondary);">{row.label}</td>
+                <td class="px-4 py-3 font-mono text-xs sm:text-sm" style="color: var(--ink-primary);">{row.l}</td>
+                <td class="px-4 py-3 font-mono text-xs sm:text-sm" style="color: var(--ink-primary);">{row.r}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Scenario Winner Matrix -->
+    <section data-track-sec="ja_compare_scenarios" class="space-y-4">
+      <div>
+        <h2 class="font-display text-2xl sm:text-3xl font-bold" style="color: var(--ink-primary);">
+          用途別：どちらを選ぶべきか？
+        </h2>
+        <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+          住環境と使い方に合わせて、後悔しない選び方を整理しました。
+        </p>
+      </div>
+
+      <div class="overflow-x-auto rounded-[18px] border" style="border-color: var(--border-subtle); background: #FFFFFF;">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: var(--bg-mist); color: var(--ink-secondary); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3 font-bold">利用シーン</th>
+              <th class="px-4 py-3 font-bold">おすすめ</th>
+              <th class="px-4 py-3 font-bold">理由</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {cmp.scenarios.map((sc) => {
+              const isSkip = sc.winner.includes('非推奨');
+              return (
+                <tr class="hover:bg-[#F9FCFB]">
+                  <td class="px-4 py-3.5 font-semibold" style="color: var(--ink-primary);">{sc.label}</td>
+                  <td class="px-4 py-3.5 whitespace-nowrap">
+                    <span
+                      class="rounded-full px-2.5 py-1 text-xs font-extrabold"
+                      style={isSkip ? 'background: #FEF3C7; color: #92400E;' : 'background: #E9F9DF; color: #09382A;'}
+                    >
+                      {sc.winner}
+                    </span>
+                  </td>
+                  <td class="px-4 py-3.5 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-secondary);">
+                    {sc.reason}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Live Tokyo & Osaka 10-Year Payback Benchmark Table -->
+    <section
+      data-track-sec="ja_compare_payback_benchmark"
+      class="rounded-[20px] p-6 sm:p-8 space-y-4"
+      style="background: var(--bg-mist); border: 1px solid var(--border-subtle);"
+    >
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="font-display text-xl sm:text-2xl font-bold" style="color: var(--ink-primary);">
+            東京・大阪・札幌のリアル10年節電シミュレーション（{DATA_YEAR}）
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            1kWhポータブル電源＋400W折りたたみソーラーパネル（参考価格約{formatMoney(tokyoRes.upfrontCostLocal, 'JPY')}・南向き30°・LFP充放電効率88%）で算出。
+          </p>
+        </div>
+        <a href={cmp.presetUrl} class="ui-btn-primary px-4 py-2 text-xs">
+          シミュレーターで条件変更 →
+        </a>
+      </div>
+
+      <div class="overflow-x-auto rounded-2xl bg-white border" style="border-color: var(--border-subtle);">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: #F9FCFB; color: var(--ink-secondary); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3 font-bold">エリア</th>
+              <th class="px-4 py-3 font-bold">電気代単価</th>
+              <th class="px-4 py-3 font-bold">年間発電量</th>
+              <th class="px-4 py-3 font-bold">年間節電額</th>
+              <th class="px-4 py-3 font-bold">電気代回収目安</th>
+              <th class="px-4 py-3 font-bold">10年累計収支</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {jpBenchmarks.map((row) => (
+              <tr class="hover:bg-[#F9FCFB]">
+                <td class="px-4 py-3.5 font-bold" style="color: var(--ink-primary);">
+                  <a href={`/ja/cities/${row.slug}/`} class="hover:underline" style="color: var(--forest);">
+                    {row.cityLabel} →
+                  </a>
+                </td>
+                <td class="px-4 py-3.5 font-mono">¥{row.res.tariffLocal}/kWh</td>
+                <td class="px-4 py-3.5 font-mono">{row.res.netAnnualKwh.toLocaleString('ja-JP')} kWh</td>
+                <td class="px-4 py-3.5 font-mono font-bold" style="color: var(--forest);">
+                  {formatMoney(Math.round(row.res.year1SavingsLocal), 'JPY')}/年
+                </td>
+                <td class="px-4 py-3.5 font-mono font-extrabold" style="color: var(--ink-primary);">
+                  {row.res.paybackYears.toFixed(1)} 年
+                </td>
+                <td
+                  class="px-4 py-3.5 font-mono font-bold"
+                  style={`color: ${row.res.tenYearNetLocal >= 0 ? '#0E4F3C' : '#991B1B'};`}
+                >
+                  {row.res.tenYearNetLocal >= 0 ? '+' : ''}{formatMoney(row.res.tenYearNetLocal, 'JPY')}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Pros, Cons & "向かない人" Cards -->
+    <section data-track-sec="ja_compare_pros_cons" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      {[left, right].map((kit) => {
+        const isWin = kit.slug === cmp.winnerSlug;
+        const copy = JA_BRAND_COPY[kit.slug];
+        return (
+          <article
+            class="rounded-[20px] p-6 bg-white border flex flex-col justify-between gap-5 shadow-[var(--shadow-soft)]"
+            style={`border-color: ${isWin ? '#0E4F3C' : 'var(--border-subtle)'};`}
+          >
+            <div class="space-y-4">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span
+                    class="rounded-full px-2.5 py-0.5 text-[11px] font-extrabold"
+                    style={isWin ? 'background: #9FE870; color: #09382A;' : 'background: #F2F7F5; color: #0E4F3C;'}
+                  >
+                    {copy.badge}
+                  </span>
+                  <h2 class="mt-2 font-display text-2xl font-bold" style="color: var(--ink-primary);">
+                    {kit.brand}（{kit.flagshipModel}）
+                  </h2>
+                </div>
+                <span class="font-mono text-xs font-bold whitespace-nowrap" style="color: var(--forest);">
+                  {kit.priceJpy}
+                </span>
+              </div>
+
+              <p class="text-sm leading-relaxed" style="color: var(--ink-secondary);">
+                {copy.summary}
+              </p>
+
+              <div class="space-y-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider" style="color: var(--forest);">
+                  メリット
+                </h3>
+                <ul class="space-y-1.5 text-sm" style="color: var(--ink-primary);">
+                  {copy.pros.map((p) => (
+                    <li class="flex gap-2">
+                      <span class="font-bold" style="color: #0E4F3C;">✓</span>
+                      <span>{p}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div class="space-y-2">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider" style="color: #991B1B;">
+                  デメリット・注意点
+                </h3>
+                <ul class="space-y-1.5 text-sm" style="color: var(--ink-secondary);">
+                  {copy.cons.map((c) => (
+                    <li class="flex gap-2">
+                      <span class="font-bold" style="color: #B45309;">–</span>
+                      <span>{c}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div class="rounded-xl p-3.5 text-xs leading-relaxed" style="background: #FFFBF0; border: 1px solid #FCD34D; color: #78350F;">
+                <strong>向かない人：</strong>{copy.skip}
+              </div>
+            </div>
+
+            <a
+              href={`/api/go?p=${copy.affSlug}&pos=ja_cmp_je`}
+              target="_blank"
+              rel="sponsored nofollow noopener"
+              class={`w-full text-center py-3 px-4 text-xs font-extrabold ${isWin ? 'ui-btn-primary' : 'ui-btn-forest'}`}
+            >
+              {kit.brand} 日本公式ストアで価格を見る →
+            </a>
+          </article>
+        );
+      })}
+    </section>
+
+    <!-- Honest Walk-Away Card -->
+    <section
+      data-track-sec="ja_compare_walk_away"
+      class="rounded-[20px] p-6 sm:p-7 space-y-2.5"
+      style="background: #FFFBF0; border: 1.5px solid #F59E0B;"
+    >
+      <div class="inline-block rounded-full px-3 py-1 text-xs font-extrabold tracking-wider" style="background: #FEF3C7; color: #92400E;">
+        購入前の正直チェック
+      </div>
+      <h2 class="font-display text-xl sm:text-2xl font-bold" style="color: #78350F;">
+        JackeryもEcoFlowも買わなくていいケース
+      </h2>
+      <p class="text-sm sm:text-base leading-relaxed font-medium" style="color: #451A03;">
+        {cmp.walkAwayRule}
+      </p>
+      <div class="pt-2 flex flex-wrap gap-4 text-xs font-bold">
+        <a href={cmp.presetUrl} class="underline underline-offset-4" style="color: #92400E;">
+          自宅の電気代単価で回収年数を再計算する →
+        </a>
+        <a href="/resources/portable-solar-payback-japan-2026/" class="underline underline-offset-4" style="color: #92400E;">
+          「元が取れるか？」詳細検証を読む →
+        </a>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section data-track-sec="ja_compare_faq" class="space-y-3">
+      <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+        Jackery vs EcoFlow よくある質問
+      </h2>
+      {faqs.map((f) => (
+        <details class="rounded-2xl bg-white p-5 border" style="border-color: var(--border-subtle);" open>
+          <summary class="cursor-pointer font-display text-base font-bold list-none flex items-center justify-between gap-2" style="color: var(--ink-primary);">
+            <span>{f.q}</span>
+            <span class="font-mono text-xs" style="color: var(--forest);">+</span>
+          </summary>
+          <p class="mt-2 text-sm leading-relaxed" style="color: var(--ink-secondary);">{f.a}</p>
+        </details>
+      ))}
+    </section>
+
+    <!-- Related JP Cities & Guides -->
+    <section data-track-sec="ja_compare_related" class="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="rounded-[18px] p-5 space-y-3" style="background: var(--bg-mist); border: 1px solid var(--border-subtle);">
+        <h2 class="font-display text-lg font-bold" style="color: var(--ink-primary);">
+          日本主要5都市の個別シミュレーター
+        </h2>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {[
+            { slug: 'tokyo', label: '東京' },
+            { slug: 'osaka', label: '大阪' },
+            { slug: 'nagoya', label: '名古屋' },
+            { slug: 'fukuoka', label: '福岡' },
+            { slug: 'sapporo', label: '札幌' },
+          ].map((c) => (
+            <a
+              href={`/ja/cities/${c.slug}/`}
+              class="rounded-xl bg-white px-3 py-2.5 text-xs font-semibold border hover:border-[#0E4F3C] transition text-center"
+              style="border-color: var(--border-subtle); color: var(--ink-primary);"
+            >
+              {c.label}の試算 →
+            </a>
+          ))}
+        </div>
+      </div>
+
+      <div class="rounded-[18px] p-5 space-y-3" style="background: var(--bg-mist); border: 1px solid var(--border-subtle);">
+        <h2 class="font-display text-lg font-bold" style="color: var(--ink-primary);">
+          日本向け解説・ツール
+        </h2>
+        <ul class="space-y-2 text-xs">
+          <li>
+            <a href="/resources/portable-solar-payback-japan-2026/" class="font-bold hover:underline" style="color: var(--forest);">
+              ▤ ポータブル電源＋ベランダ太陽光は元が取れる？（2026年リアル試算）
+            </a>
+          </li>
+          <li>
+            <a href="/ja/" class="font-semibold hover:underline" style="color: var(--ink-primary);">
+              ▤ 日本シミュレーター＆5都市ベンチマーク一覧
+            </a>
+          </li>
+          <li>
+            <a href="/compare/ecoflow-vs-jackery/" hreflang="en" class="font-semibold hover:underline" style="color: var(--ink-muted);">
+              ⚖ English Version: EcoFlow vs Jackery Portable Solar (2026)
+            </a>
+          </li>
+        </ul>
+      </div>
+    </section>
+  </div>
+</BaseLayout>

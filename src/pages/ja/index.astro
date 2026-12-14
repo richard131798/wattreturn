@@ -1,0 +1,434 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import SolarPaybackApp from '../../components/SolarPaybackApp.astro';
+import {
+  CITIES,
+  HARDWARE_BY_SLUG,
+  LOCALE_UI,
+  computeSolarPayback,
+  formatMoney,
+  formatTariff,
+  getRegionalAffiliateSlug,
+} from '../../data/solar-data';
+
+const ui = LOCALE_UI.ja;
+
+const HREFLANGS = [
+  { lang: 'en', href: 'https://wattreturn.com/' },
+  { lang: 'de', href: 'https://wattreturn.com/de/' },
+  { lang: 'fr', href: 'https://wattreturn.com/fr/' },
+  { lang: 'ja', href: 'https://wattreturn.com/ja/' },
+  { lang: 'x-default', href: 'https://wattreturn.com/' },
+];
+
+const PAGE_TITLE = 'ポータブル電源・ソーラー節電試算2026 | WattReturn';
+
+const JP_SLUGS = ['tokyo', 'osaka', 'nagoya', 'fukuoka', 'sapporo'];
+
+const jpRows = JP_SLUGS.map((slug) => {
+  const city = CITIES.find((c) => c.slug === slug)!;
+  const res = computeSolarPayback({
+    citySlug: city.slug,
+    systemKey: 'portable1000',
+    orientation: 'south',
+    currency: 'JPY',
+  });
+  return { city, res };
+});
+
+const jaKits = [
+  {
+    spec: HARDWARE_BY_SLUG['jackery'],
+    rank: '賃貸・静音性 No.1',
+    jaPitch:
+      '充電時30dB未満の静音設計でワンルームや寝室でも気になりにくく、IP68防水の折りたたみSolarSagaパネルと好相性。国内サポート網と4,000サイクルLFP電池で防災備蓄の定番です。',
+    jaIdeal: 'マンション室内での静音運用＋地震・台風対策を重視する方へ。',
+    ctaLabel: 'Jackery 公式を見る →',
+  },
+  {
+    spec: HARDWARE_BY_SLUG['ecoflow'],
+    rank: '急速充電・アプリ最強',
+    jaPitch:
+      '高出力ソーラー入力とアプリによる充放電スケジュール設定が強力。在宅ワークのPC・モニター電源を毎日ソーラーから回しながら、停電時は自動切替バックアップとして機能します。',
+    jaIdeal: '在宅ワーク電源の毎日オフグリッド化＆時間帯別制御をしたい方へ。',
+    ctaLabel: 'EcoFlow 公式を見る →',
+  },
+  {
+    spec: HARDWARE_BY_SLUG['bluetti'],
+    rank: '高出力 2,400W 対応',
+    jaPitch:
+      'AC定格2,400W・ソーラー最大1,200W入力のタフ仕様。電子レンジや電気ケトル、スポットクーラーまで動かせるため、停電時に普段通りの生活を維持したいファミリー世帯に選ばれています。',
+    jaIdeal: '冷蔵庫・調理家電までしっかり動かしたい防災重視の世帯へ。',
+    ctaLabel: 'BLUETTI 公式を見る →',
+  },
+];
+
+const walkAwayRules = [
+  {
+    tag: '注意点 1 · 回収年数',
+    title: '電気代だけで2〜3年で元を取りたい人',
+    body: '約15万円の「1kWhポータブル電源＋400Wソーラーパネル」で節約できる電気代は、東京でも年間約1.3〜1.6万円前後です。電気代だけで回収するには8〜11年かかるため、「節電投資で儲ける」目的だけなら買わない方が賢明です。',
+  },
+  {
+    tag: '注意点 2 · 設置環境',
+    title: '北向きベランダ・避難経路を塞ぐ設置しかできない場合',
+    body: '日本のマンションは共用部であるベランダの避難ハッチや蹴破り戸を塞ぐ設置が厳禁です。日照時間が1日2時間未満の環境では発電量が半減するため、折りたたみパネルを晴天時のみ出せる南・東・西向きのスペースがあるか事前に確認してください。',
+  },
+  {
+    tag: '注意点 3 · 使い切り率',
+    title: '貯めた電力を毎日使い切らない人',
+    body: '満充電のまま放置すると節電額はゼロ円です。回収年数を縮められるのは「在宅ワークのPC・モニター・ルーターや小型家電を毎日ポタ電から給電し、防災バックアップ価値と両立できる人」に限られます。',
+  },
+];
+
+const faqs = [
+  {
+    q: 'なぜ日本の賃貸ベランダではドイツのようにコンセントへ直接挿して節電できないのですか？',
+    a: 'ドイツでは800W以下のプラグイン太陽光が制度化されていますが、日本の電気設備技術基準・電力会社約款では一般100Vコンセントへの無許可の逆潮流（系統連系）が認められていません。そのため、ポータブル電源へ充電してから家電へ給電するオフグリッド運用が前提になります。',
+  },
+  {
+    q: 'マンションのベランダにソーラーパネルを置く際の管理規約・安全面の注意点は？',
+    a: '①隣戸との境界の蹴破り戸・避難ハッチを絶対に塞がない、②手すり外側への無断固定は落下危険・外観規約違反になりやすいため避ける、③強風時は必ず室内へ取り込む、の3点が基本です。折りたたみ式パネルなら晴れた日だけ展開できてトラブルを防げます。',
+  },
+  {
+    q: '毎日パススルー充電で使い続けるとバッテリーはすぐ劣化しますか？',
+    a: '近年の主流であるリン酸鉄リチウムイオン電池（LFP）は3,000〜4,000サイクル（毎日1回充放電しても約8〜10年で残容量80％前後）と長寿命です。ただし直射日光が当たる高温のベランダにポタ電本体を放置すると劣化が早まるため、本体は必ず室内（風通しの良い日陰）に置いてください。',
+  },
+  {
+    q: '札幌など寒冷地の冬でもポータブル電源はソーラー充電できますか？',
+    a: 'LFPバッテリーは0℃以下での充電が電池劣化・保護停止の原因になります。北海道・東北など氷点下になる地域では、パネルだけを窓際・ベランダに置き、ポータブル電源本体は暖かい室内に設置するか、低温充電保護・自己発熱機能付きモデルを選んでください。',
+  },
+];
+
+const appLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: 'WattReturn ポータブル電源・ソーラーパネル節電シミュレーター 2026',
+  url: 'https://wattreturn.com/ja/',
+  inLanguage: 'ja',
+  applicationCategory: 'UtilitiesApplication',
+  operatingSystem: 'Any',
+  isAccessibleForFree: true,
+  description: ui.pageDesc,
+  offers: {
+    '@type': 'Offer',
+    price: '0',
+    priceCurrency: 'JPY',
+  },
+};
+
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqs.map((item) => ({
+    '@type': 'Question',
+    name: item.q,
+    acceptedAnswer: {
+      '@type': 'Answer',
+      text: item.a,
+    },
+  })),
+};
+
+const nextSteps = [
+  {
+    href: '/resources/portable-solar-payback-japan-2026/',
+    label: '日本向け解説',
+    title: 'ポータブル電源＋太陽光は元が取れる？',
+    desc: '東京・大阪・札幌のリアル試算と、防災価値を含めた損益分岐点を解説。',
+  },
+  {
+    href: '/ja/compare/jackery-vs-ecoflow/',
+    label: '機種比較',
+    title: 'Jackery vs EcoFlow 徹底比較 2026',
+    desc: '静音性・ソーラー充電速度・LFP寿命・サポート体制を本音で比較。',
+  },
+  {
+    href: '/ja/cities/',
+    label: '都市一覧',
+    title: '日本主要5都市 発電・節電データ一覧',
+    desc: '東京・大阪・名古屋・福岡・札幌の電気代単価と月別日射カーブを比較。',
+  },
+];
+---
+
+<BaseLayout
+  lang="ja"
+  title={PAGE_TITLE}
+  description={ui.pageDesc}
+  hreflangLinks={HREFLANGS}
+  jsonLd={[appLd, faqLd]}
+  pageType="locale-ja"
+  nextSteps={nextSteps}
+>
+  <!-- Compact Nordic Hero + First-Fold Simulator -->
+  <section data-track-sec="hero" class="border-b bg-[#F2F7F5]" style="border-color: var(--border-subtle);">
+    <div class="mx-auto max-w-6xl px-4 pt-3.5 pb-2.5 sm:px-6 sm:pt-6 sm:pb-4">
+      <div class="hidden sm:inline-flex items-center gap-2 rounded-full border bg-white px-3 py-1 text-xs font-semibold text-[#0E4F3C]" style="border-color: var(--border-subtle);">
+        <span class="h-2 w-2 rounded-full bg-[#9FE870]"></span>
+        日本仕様 2026 · オフグリッド運用前提 · 登録不要
+      </div>
+
+      <h1 class="sm:mt-2.5 font-display text-[1.35rem] leading-[1.2] font-extrabold tracking-tight text-[#0D2920] sm:text-4xl">
+        ポータブル電源・ソーラーパネル節電シミュレーター 2026
+      </h1>
+      <p class="mt-1.5 max-w-3xl text-xs leading-relaxed text-[#48635A] sm:text-base">
+        <strong class="text-[#0D2920]">日本の賃貸住宅では一般コンセントへの逆潮流は不可</strong>のため、
+        <strong class="text-[#0D2920]">ポータブル電源（LFP）＋ベランダ／折りたたみソーラーのオフグリッド運用</strong>を前提に、
+        東京37円・大阪34円・札幌41円/kWhで<strong class="text-[#0D2920]">「節電回収年数」と「防災バックアップ価値」</strong>を正直に試算します。
+      </p>
+    </div>
+
+    <div id="calculator" class="mx-auto max-w-6xl px-4 pb-8 sm:px-6 sm:pb-10">
+      <SolarPaybackApp locale="ja" initialCity="tokyo" initialSystem="portable1000" initialOrient="south" />
+    </div>
+  </section>
+
+  <!-- Japan 5 Major Cities Benchmark Table -->
+  <section data-track-sec="cities" class="embed-hide mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <span class="font-mono text-xs font-semibold uppercase tracking-wider text-[#0E4F3C]">
+          1kWhポタ電 + 400Wパネル · 南向き30° · 充放電効率88%
+        </span>
+        <h2 class="mt-1 font-display text-2xl font-bold tracking-tight text-[#0D2920] sm:text-3xl">
+          日本主要5都市 節電・発電ベンチマーク表（2026年）
+        </h2>
+      </div>
+      <div class="flex flex-wrap items-center gap-4">
+        <a
+          href="/ja/cities/"
+          class="text-sm font-bold text-[#0E4F3C] underline decoration-[#9FE870] decoration-2 underline-offset-4 hover:text-[#09382A]"
+        >
+          都市一覧（日本主要5都市）→
+        </a>
+        <a
+          href="/resources/portable-solar-payback-japan-2026/"
+          class="text-sm font-bold text-[#0E4F3C] underline decoration-[#9FE870] decoration-2 underline-offset-4 hover:text-[#09382A]"
+        >
+          「元が取れるか？」詳細レポートを読む →
+        </a>
+      </div>
+    </div>
+
+    <p class="mt-2 text-sm text-[#48635A]">
+      参考セット価格（約15.5万円相当）、バッテリー充放電ロス12％、電気代年+2.5％上昇を織り込んだ現実的な試算です。
+      10年累計収支がマイナスまたは微増にとどまる都市でも、停電時の防災保険・キャンプ兼用として価値を按分すると納得感のある導入ラインが見えてきます。
+    </p>
+
+    <div class="mt-6 overflow-x-auto rounded-2xl border bg-white shadow-xs" style="border-color: var(--border-subtle);">
+      <table class="w-full min-w-[720px] border-collapse text-left text-sm">
+        <thead>
+          <tr class="border-b bg-[#F2F7F5] text-xs font-bold uppercase tracking-wider text-[#48635A]" style="border-color: var(--border-subtle);">
+            <th class="px-4 py-3.5">都市</th>
+            <th class="px-3 py-3.5 text-right">電気代単価</th>
+            <th class="px-3 py-3.5 text-right">年間発電量</th>
+            <th class="px-3 py-3.5 text-right">年間節電額</th>
+            <th class="px-3 py-3.5 text-right">10年累計収支</th>
+            <th class="px-3 py-3.5 text-right">電気代回収目安</th>
+            <th class="px-4 py-3.5 text-right">詳細試算</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y" style="border-color: var(--border-subtle);">
+          {jpRows.map(({ city, res }) => (
+            <tr class="transition hover:bg-[#F2F7F5]/60">
+              <td class="px-4 py-3.5 font-semibold text-[#0D2920]">
+                <a href={`/ja/cities/${city.slug}/`} class="hover:text-[#0E4F3C] hover:underline">
+                  {city.localName}
+                </a>
+                <span class="block text-[11px] font-normal text-[#708A81]">
+                  基準 {city.yieldPerKwp.toLocaleString('ja-JP')} kWh/kW
+                </span>
+              </td>
+              <td class="px-3 py-3.5 text-right font-mono text-xs tabular-nums text-[#48635A]">
+                {formatTariff(res.tariffLocal, 'JPY')}
+              </td>
+              <td class="px-3 py-3.5 text-right font-mono text-xs font-semibold tabular-nums text-[#0D2920]">
+                {res.netAnnualKwh.toLocaleString('ja-JP')} kWh
+              </td>
+              <td class="px-3 py-3.5 text-right font-mono text-xs font-bold tabular-nums text-[#0E4F3C]">
+                {formatMoney(Math.round(res.year1SavingsLocal), 'JPY')}/年
+              </td>
+              <td class={`px-3 py-3.5 text-right font-mono text-xs font-bold tabular-nums ${res.tenYearNetLocal >= 0 ? 'text-[#0E4F3C]' : 'text-[#48635A]'}`}>
+                {res.tenYearNetLocal >= 0 ? '+' : ''}{formatMoney(Math.round(res.tenYearNetLocal), 'JPY')}
+              </td>
+              <td class="px-3 py-3.5 text-right font-mono text-xs font-bold tabular-nums text-[#0D2920]">
+                約 {res.paybackYears.toFixed(1)} 年
+              </td>
+              <td class="px-4 py-3.5 text-right">
+                <a
+                  href={`/ja/?city=${city.slug}&system=portable1000#calculator`}
+                  class="inline-flex items-center rounded-full bg-[#E9F9DF] px-3 py-1 text-xs font-bold text-[#09382A] transition hover:bg-[#9FE870]"
+                >
+                  試算する →
+                </a>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Japan Recommended Portable Solar Kits -->
+  <section data-track-sec="kits" class="embed-hide border-y bg-[#F2F7F5] py-12" style="border-color: var(--border-subtle);">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <span class="font-mono text-xs font-semibold uppercase tracking-wider text-[#0E4F3C]">
+            用途別ベストバイ 2026
+          </span>
+          <h2 class="mt-1 font-display text-2xl font-bold tracking-tight text-[#0D2920] sm:text-3xl">
+            2026年 日本向けおすすめポータブル電源＋ソーラー比較
+          </h2>
+          <p class="mt-1 text-sm text-[#48635A]">{ui.kitsSub}</p>
+        </div>
+        <a
+          href="/ja/compare/jackery-vs-ecoflow/"
+          class="text-sm font-bold text-[#0E4F3C] underline decoration-[#9FE870] decoration-2 underline-offset-4 hover:text-[#09382A]"
+        >
+          Jackery vs EcoFlow 徹底比較を見る →
+        </a>
+      </div>
+
+      <div class="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-3">
+        {jaKits.map((item, idx) => (
+          <article
+            class={`flex flex-col justify-between rounded-2xl border bg-white p-6 shadow-xs transition hover:-translate-y-0.5 ${idx === 0 ? 'ring-2 ring-[#0E4F3C]' : ''}`}
+            style="border-color: var(--border-subtle);"
+          >
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span class={`rounded-full px-3 py-1 text-xs font-bold ${idx === 0 ? 'bg-[#0E4F3C] text-white' : 'bg-[#E9F9DF] text-[#09382A]'}`}>
+                  {item.rank}
+                </span>
+                <span class="font-mono text-xs font-bold text-[#0D2920]">{item.spec.priceJpy}</span>
+              </div>
+
+              <h3 class="mt-4 font-display text-xl font-extrabold text-[#0D2920]">
+                {item.spec.brand}
+              </h3>
+              <p class="font-mono text-xs font-medium text-[#0E4F3C]">{item.spec.flagshipModel}</p>
+
+              <p class="mt-3 text-sm leading-relaxed text-[#48635A]">{item.jaPitch}</p>
+
+              <dl class="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-[#F2F7F5] p-3 font-mono text-xs">
+                <div>
+                  <dt class="text-[10px] uppercase text-[#708A81]">AC定格出力</dt>
+                  <dd class="font-bold text-[#0D2920]">{item.spec.acOutputW.toLocaleString('ja-JP')}W</dd>
+                </div>
+                <div>
+                  <dt class="text-[10px] uppercase text-[#708A81]">容量 (基本–最大)</dt>
+                  <dd class="font-bold text-[#0D2920]">{item.spec.baseBatteryKwh}–{item.spec.maxBatteryKwh} kWh</dd>
+                </div>
+                <div>
+                  <dt class="text-[10px] uppercase text-[#708A81]">最大ソーラー入力</dt>
+                  <dd class="font-bold text-[#0D2920]">{item.spec.maxSolarInputW.toLocaleString('ja-JP')}W</dd>
+                </div>
+                <div>
+                  <dt class="text-[10px] uppercase text-[#708A81]">防水・保証</dt>
+                  <dd class="truncate font-bold text-[#0D2920]" title={item.spec.ipRating}>
+                    {item.spec.slug === 'jackery' ? 'IP68パネル · 5年' : `${item.spec.warrantyYears}年保証`}
+                  </dd>
+                </div>
+              </dl>
+
+              <p class="mt-3 text-xs font-medium text-[#0E4F3C]">✓ {item.jaIdeal}</p>
+            </div>
+
+            <div class="mt-5 pt-4 border-t" style="border-color: var(--border-subtle);">
+              <a
+                href={`/api/go?p=${getRegionalAffiliateSlug(item.spec.slug, 'ja')}&pos=ja_kits`}
+                target="_blank"
+                rel="sponsored nofollow noopener"
+                class={`flex w-full items-center justify-center rounded-full px-4 py-2.5 text-sm font-extrabold transition ${idx === 0 ? 'ui-btn-primary' : 'ui-btn-forest'}`}
+              >
+                {item.ctaLabel}
+              </a>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      <p class="mt-5 rounded-xl border bg-white px-4 py-3 text-xs leading-relaxed text-[#48635A]" style="border-color: var(--border-subtle);">
+        <strong class="text-[#0D2920]">広告・PR表記（ステマ規制対応）：</strong>
+        本ページ内の /api/go 経由の製品リンクにはアフィリエイト広告が含まれています。紹介リンク経由での購入により当サイトが報酬を受け取る場合がありますが、試算ロジックは独立した計算式に基づいており、購入者の追加負担は一切ありません。
+      </p>
+    </div>
+  </section>
+
+  <!-- Honest Walk-Away Block -->
+  <section data-track-sec="walkaway" class="embed-hide mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div class="rounded-3xl border bg-[#F2F7F5] p-6 sm:p-8" style="border-color: var(--border-strong);">
+      <span class="inline-flex items-center gap-1.5 rounded-full bg-[#0D2920] px-3 py-1 text-xs font-bold text-[#9FE870]">
+        購入前の正直チェック
+      </span>
+      <h2 class="mt-3 font-display text-2xl font-extrabold tracking-tight text-[#0D2920] sm:text-3xl">
+        元が取れないケース・買わなくていい人
+      </h2>
+      <p class="mt-2 max-w-3xl text-sm text-[#48635A]">
+        SNSや広告で「ベランダ太陽光で電気代が激減」という表現を見かけますが、日本の賃貸で15万円前後のポータブル電源セットを買う場合、
+        <strong class="text-[#0D2920]">純粋な電気代削減だけで2〜3年回収するのは構造上不可能</strong>です。
+        地震・停電時の防災バックアップと在宅ワーク電源の毎日サイクル運用を合わせて納得できる方だけ検討してください。
+      </p>
+
+      <div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+        {walkAwayRules.map((rule) => (
+          <div class="rounded-2xl border bg-white p-5" style="border-color: var(--border-subtle);">
+            <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#0E4F3C]">{rule.tag}</div>
+            <h3 class="mt-1.5 font-display text-lg font-bold text-[#0D2920]">{rule.title}</h3>
+            <p class="mt-2 text-sm leading-relaxed text-[#48635A]">{rule.body}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- Japan FAQ + Deep-Dive Links -->
+  <section data-track-sec="faq" class="embed-hide border-t bg-white py-12" style="border-color: var(--border-subtle);">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <div class="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div class="lg:col-span-4">
+          <span class="font-mono text-xs font-semibold uppercase tracking-wider text-[#0E4F3C]">
+            日本のベランダ太陽光・ポタ電 FAQ
+          </span>
+          <h2 class="mt-1 font-display text-2xl font-bold tracking-tight text-[#0D2920]">
+            よくある質問
+          </h2>
+          <p class="mt-2 text-sm leading-relaxed text-[#48635A]">
+            マンション管理規約、パススルー充電とLFP寿命、寒冷地（北海道・東北）での低温対策など、日本特有の疑問をまとめています。
+          </p>
+
+          <div class="mt-6 flex flex-col gap-2.5">
+            <a
+              href="/resources/portable-solar-payback-japan-2026/"
+              class="rounded-xl border bg-[#F2F7F5] p-3.5 text-sm font-bold text-[#0D2920] transition hover:border-[#0E4F3C]"
+              style="border-color: var(--border-subtle);"
+            >
+              解説：ポタ電＋太陽光は本当に元が取れる？ →
+            </a>
+            <a
+              href="/ja/compare/jackery-vs-ecoflow/"
+              class="rounded-xl border bg-[#F2F7F5] p-3.5 text-sm font-bold text-[#0D2920] transition hover:border-[#0E4F3C]"
+              style="border-color: var(--border-subtle);"
+            >
+              比較：Jackery vs EcoFlow（静音性・保証）→
+            </a>
+          </div>
+        </div>
+
+        <div class="space-y-3 lg:col-span-8">
+          {faqs.map((item) => (
+            <details class="group rounded-2xl border bg-[#F2F7F5]/60 p-5 open:bg-white" style="border-color: var(--border-subtle);" open>
+              <summary class="cursor-pointer list-none font-display text-base font-bold text-[#0D2920] flex items-center justify-between gap-3">
+                <span>{item.q}</span>
+                <span class="shrink-0 font-mono text-sm text-[#0E4F3C] group-open:rotate-45 transition">+</span>
+              </summary>
+              <p class="mt-2.5 text-sm leading-relaxed text-[#48635A]">{item.a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

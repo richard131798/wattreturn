@@ -1,0 +1,563 @@
+---
+import '../styles/global.css';
+import { SITE } from '../config/site';
+import NextStepStrip, { type NextStepItem } from '../components/NextStepStrip.astro';
+import SiteTelemetry from '@mf/core/telemetry/SiteTelemetry.astro';
+
+interface Props {
+  title?: string;
+  description?: string;
+  canonical?: string;
+  lang?: string;
+  hreflangLinks?: { lang: string; href: string }[];
+  noindex?: boolean;
+  ogImage?: string;
+  pageType?: string;
+  chrome?: 'default' | 'immersive' | 'dock' | 'rail' | 'editorial';
+  nextSteps?: NextStepItem[];
+  hideNextSteps?: boolean;
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
+}
+
+const {
+  title = `${SITE.name} | ${SITE.tagline}`,
+  description = SITE.description,
+  canonical,
+  lang,
+  hreflangLinks = [],
+  noindex = false,
+  ogImage = `${SITE.url}/og-cover.png`,
+  pageType,
+  chrome = ((SITE as any).chrome || 'default') as 'default' | 'immersive' | 'dock' | 'rail' | 'editorial',
+  nextSteps,
+  hideNextSteps = false,
+  jsonLd,
+} = Astro.props;
+
+const fullTitle = title.includes(SITE.name) || title.length > 48 ? title : `${title} | ${SITE.name}`;
+const rawDesc = String(description || SITE.description || '').replace(/\s+/g, ' ').trim();
+const safeDescription =
+  rawDesc.length > 158
+    ? rawDesc.slice(0, 157).replace(/\s+\S*$/, '').replace(/[,;:\s-]+$/, '') + '…'
+    : rawDesc;
+const cleanPathname = Astro.url.pathname.replace(/\/index\.html$/i, '/').replace(/\.html$/i, '') || '/';
+const canonicalUrl = canonical || new URL(cleanPathname, SITE.url).toString();
+const siteLangRaw = (lang || (SITE as any).lang || 'en').toLowerCase();
+const siteLang = (['en', 'de', 'fr', 'ja'].includes(siteLangRaw) ? siteLangRaw : 'en') as 'en' | 'de' | 'fr' | 'ja';
+const googleFontsUrl = String((SITE as any).googleFontsUrl || '').trim();
+const jsonLdList = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
+
+const langPills = [
+  { code: 'en', label: 'EN', full: 'English', href: '/' },
+  { code: 'de', label: 'DE', full: 'Deutsch', href: '/de/' },
+  { code: 'fr', label: 'FR', full: 'Français', href: '/fr/' },
+  { code: 'ja', label: 'JA', full: '日本語', href: '/ja/' },
+];
+
+const homeHref = siteLang === 'de' ? '/de/' : siteLang === 'fr' ? '/fr/' : siteLang === 'ja' ? '/ja/' : '/';
+
+const CHROME_I18N: Record<
+  'en' | 'de' | 'fr' | 'ja',
+  {
+    brandTag: string;
+    mobileSim: string;
+    mobileContact: string;
+    navLinks: { label: string; href: string; matchPrefix?: string }[];
+    footerTagline: string;
+    footerLinks: { label: string; href: string }[];
+    disclosureTitle: string;
+    disclosureBefore: string;
+    disclosureAfter: string;
+  }
+> = {
+  en: {
+    brandTag: 'Solar & Battery Lab',
+    mobileSim: 'Solar Simulator',
+    mobileContact: 'Contact',
+    navLinks: [
+      { label: 'Compare Kits', href: '/compare/', matchPrefix: '/compare/' },
+      { label: 'Cities', href: '/cities/', matchPrefix: '/cities/' },
+      { label: 'Guides', href: '/resources/', matchPrefix: '/resources/' },
+      { label: 'About', href: '/about/', matchPrefix: '/about/' },
+    ],
+    footerTagline: 'Independent Balcony Solar & Battery Math',
+    footerLinks: [
+      { label: 'Compare', href: '/compare/' },
+      { label: 'Cities', href: '/cities/' },
+      { label: 'Guides', href: '/resources/' },
+      { label: 'About', href: '/about/' },
+      { label: 'Contact', href: '/contact/' },
+      { label: 'Privacy', href: '/privacy/' },
+      { label: 'Terms', href: '/terms/' },
+      { label: 'Disclosure / Refund', href: '/refund/' },
+    ],
+    disclosureTitle: 'Editorial & FTC Disclosure:',
+    disclosureBefore:
+      'WattReturn is 100% free, privacy-first, and reader-supported. All calculations execute locally in your browser. Outbound hardware links routed through ',
+    disclosureAfter:
+      ' may earn an affiliate commission at zero extra cost to you and never influence our payback math or walk-away verdicts.',
+  },
+  de: {
+    brandTag: 'Balkonkraftwerk & Speicher',
+    mobileSim: 'Rechner',
+    mobileContact: 'Kontakt',
+    navLinks: [
+      { label: 'Speicher-Vergleich', href: '/de/vergleich/anker-solix-vs-zendure/', matchPrefix: '/de/vergleich/' },
+      { label: 'Städte', href: '/de/staedte/', matchPrefix: '/de/staedte/' },
+      { label: 'Ratgeber', href: '/resources/balkonkraftwerk-800w-amortisation-2026/', matchPrefix: '/resources/' },
+      { label: 'Methodik', href: '/about/', matchPrefix: '/about/' },
+    ],
+    footerTagline: 'Unabhängiger Balkonkraftwerk- & Speicher-Rechner',
+    footerLinks: [
+      { label: 'Speicher-Vergleich', href: '/de/vergleich/anker-solix-vs-zendure/' },
+      { label: 'Städte', href: '/de/staedte/' },
+      { label: 'Ratgeber', href: '/resources/balkonkraftwerk-800w-amortisation-2026/' },
+      { label: 'Methodik', href: '/about/' },
+      { label: 'Kontakt', href: '/contact/' },
+      { label: 'Datenschutz', href: '/privacy/' },
+      { label: 'Bedingungen', href: '/terms/' },
+      { label: 'Transparenz', href: '/refund/' },
+    ],
+    disclosureTitle: 'Redaktions- & Transparenzhinweis:',
+    disclosureBefore:
+      'WattReturn ist 100 % kostenlos, datenschutzfreundlich und unabhängig. Alle Berechnungen laufen lokal in Ihrem Browser. Externe Hardware-Links über ',
+    disclosureAfter:
+      ' können eine Partnerprovision ohne Mehrkosten für Sie auslösen und beeinflussen weder unsere Amortisationsformeln noch unsere Verzichtsempfehlungen.',
+  },
+  fr: {
+    brandTag: 'Kit Solaire & Batterie',
+    mobileSim: 'Simulateur',
+    mobileContact: 'Contact',
+    navLinks: [
+      { label: 'Comparatif', href: '/fr/comparatif/anker-solix-vs-ecoflow/', matchPrefix: '/fr/comparatif/' },
+      { label: 'Villes', href: '/fr/villes/', matchPrefix: '/fr/villes/' },
+      { label: 'Guides', href: '/resources/kit-solaire-plug-and-play-rentabilite-france-2026/', matchPrefix: '/resources/' },
+      { label: 'À propos', href: '/about/', matchPrefix: '/about/' },
+    ],
+    footerTagline: 'Calculateur Indépendant Solaire & Batterie',
+    footerLinks: [
+      { label: 'Comparatif', href: '/fr/comparatif/anker-solix-vs-ecoflow/' },
+      { label: 'Villes', href: '/fr/villes/' },
+      { label: 'Guides', href: '/resources/kit-solaire-plug-and-play-rentabilite-france-2026/' },
+      { label: 'À propos', href: '/about/' },
+      { label: 'Contact', href: '/contact/' },
+      { label: 'Confidentialité', href: '/privacy/' },
+      { label: 'Conditions', href: '/terms/' },
+      { label: 'Transparence', href: '/refund/' },
+    ],
+    disclosureTitle: 'Mention Éditoriale & Affiliation :',
+    disclosureBefore:
+      'WattReturn est 100 % gratuit, respectueux de votre vie privée et financé par ses lecteurs. Tous les calculs s’exécutent localement dans votre navigateur. Les liens produits via ',
+    disclosureAfter:
+      ' peuvent générer une commission d’affiliation sans aucun surcoût pour vous et n’influencent jamais nos calculs de rentabilité ni nos verdicts.',
+  },
+  ja: {
+    brandTag: '太陽光・ポタ電シミュレーター',
+    mobileSim: 'シミュレーター',
+    mobileContact: 'お問い合わせ',
+    navLinks: [
+      { label: 'メーカー比較', href: '/ja/compare/jackery-vs-ecoflow/', matchPrefix: '/ja/compare/' },
+      { label: '都市別試算', href: '/ja/cities/', matchPrefix: '/ja/cities/' },
+      { label: 'ガイド', href: '/resources/portable-solar-payback-japan-2026/', matchPrefix: '/resources/' },
+      { label: '運営情報', href: '/about/', matchPrefix: '/about/' },
+    ],
+    footerTagline: '独立系ベランダ太陽光・蓄電池シミュレーター',
+    footerLinks: [
+      { label: 'メーカー比較', href: '/ja/compare/jackery-vs-ecoflow/' },
+      { label: '都市別試算', href: '/ja/cities/' },
+      { label: 'ガイド', href: '/resources/portable-solar-payback-japan-2026/' },
+      { label: '運営情報', href: '/about/' },
+      { label: 'お問い合わせ', href: '/contact/' },
+      { label: 'プライバシー', href: '/privacy/' },
+      { label: '利用規約', href: '/terms/' },
+      { label: '広告開示', href: '/refund/' },
+    ],
+    disclosureTitle: '編集方針・広告開示：',
+    disclosureBefore:
+      'WattReturnは完全無料・プライバシー重視の独立系シミュレーターです。すべての試算はブラウザ内でローカル実行されます。',
+    disclosureAfter:
+      ' を経由する製品リンクにはアフィリエイトリンクが含まれますが、購入者の追加負担はゼロであり、回収年数や非推奨判定には一切影響しません。',
+  },
+};
+
+const chromeI18n = CHROME_I18N[siteLang] || CHROME_I18N.en;
+const navLinks = chromeI18n.navLinks;
+---
+
+<!doctype html>
+<html lang={siteLang} data-page-type={pageType}>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style is:inline>
+      html.is-embed header,
+      html.is-embed footer,
+      html.is-embed .embed-hide { display: none !important; }
+      html.is-embed main { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+    </style>
+    <script is:inline>
+      try { if (new URLSearchParams(location.search).get('embed') === '1') document.documentElement.classList.add('is-embed'); } catch (e) {}
+    </script>
+    <title>{fullTitle}</title>
+    <meta name="description" content={safeDescription} />
+    <link rel="canonical" href={canonicalUrl} />
+    {hreflangLinks.map((hl) => (
+      <link rel="alternate" hreflang={hl.lang} href={hl.href} />
+    ))}
+    <link rel="ai-catalog" href="/.well-known/ai-catalog.json" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/brand-icon-512.png" />
+    {googleFontsUrl && (
+      <>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link rel="stylesheet" href={googleFontsUrl} />
+      </>
+    )}
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={safeDescription} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={safeDescription} />
+    <meta name="twitter:image" content={ogImage} />
+    {jsonLdList.map((schema) => (
+      <script type="application/ld+json" set:html={JSON.stringify(schema).replace(/</g, '\\u003c')} />
+    ))}
+    <script is:inline>
+      (function () {
+        try {
+          var REF_MAP = {
+            a: 'blog:writeas', b: 'backlink:dir', c: 'blog:github_gist', d: 'blog:devto', e: 'social:pixelfed', f: 'social:facebook', g: 'social:gumroad', h: 'blog:hashnode', i: 'video:instagram', j: 'social:lemmy', k: 'video:tiktok', l: 'social:linkedin', m: 'blog:medium', n: 'blog:buttondown', o: 'social:discord', p: 'social:pinterest', q: 'social:misskey', r: 'blog:telegraph', s: 'social:mastodon', t: 'social:tumblr', u: 'social:bluesky', v: 'video:pinterest', w: 'blog:wordpress', x: 'social:x', y: 'video:youtube', z: 'blog:ghost', tg: 'social:telegram', ss: 'blog:substack',
+            'chatgpt.com': 'seo:chatgpt', chatgpt: 'seo:chatgpt', 'perplexity.ai': 'seo:perplexity', perplexity: 'seo:perplexity',
+            'claude.ai': 'seo:claude', claude: 'seo:claude', 'gemini.google.com': 'seo:gemini', gemini: 'seo:gemini',
+            'copilot.microsoft.com': 'seo:copilot', copilot: 'seo:copilot',
+            devto: 'blog:devto', hn: 'blog:hashnode', hashnode: 'blog:hashnode', wp: 'blog:wordpress', wordpress: 'blog:wordpress', md: 'blog:medium', medium: 'blog:medium', substack: 'blog:substack', telegraph: 'blog:telegraph', gist: 'blog:github_gist', writeas: 'blog:writeas', ghost: 'blog:ghost', buttondown: 'blog:buttondown', quora: 'blog:quora', blog: 'blog:other',
+            pin: 'social:pinterest', fb: 'social:facebook', facebook: 'social:facebook', pinterest: 'social:pinterest', tb: 'social:tumblr', tumblr: 'social:tumblr', mstd: 'social:mastodon', mastodon: 'social:mastodon', bsky: 'social:bluesky', bluesky: 'social:bluesky', telegram: 'social:telegram', gm: 'social:gumroad', gumroad: 'social:gumroad', li: 'social:linkedin', linkedin: 'social:linkedin', discord: 'social:discord', lemmy: 'social:lemmy', pixelfed: 'social:pixelfed', misskey: 'social:misskey', xcom: 'social:x', twitter: 'social:x', reddit: 'social:reddit', hackernews: 'social:hackernews', social: 'social:other',
+            yt: 'video:youtube', youtube: 'video:youtube', tt: 'video:tiktok', tiktok: 'video:tiktok', ig: 'video:instagram', instagram: 'video:instagram', pinv: 'video:pinterest', video: 'video:other',
+            backlink: 'backlink:dir', producthunt: 'backlink:producthunt', ph: 'backlink:producthunt', saashub: 'backlink:saashub', alternativeto: 'backlink:alternativeto', uneed: 'backlink:uneed', gravatar: 'backlink:gravatar'
+          };
+          var isNewSession = false;
+          var sid = '';
+          try {
+            sid = sessionStorage.getItem('_sid') || '';
+            if (!sid || sid.length < 6) {
+              isNewSession = true;
+              sid = (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 10);
+              sessionStorage.setItem('_sid', sid);
+            }
+          } catch (e) {
+            isNewSession = true;
+            sid = (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).slice(0, 10);
+          }
+          window.__sid = sid;
+          var lp = location.pathname;
+          try {
+            var storedLp = sessionStorage.getItem('_lp') || '';
+            if (!storedLp) { sessionStorage.setItem('_lp', lp.slice(0, 100)); }
+            else { lp = storedLp; }
+          } catch (e) {}
+          window.__lp = lp;
+          var u = new URL(location.href);
+          var rawRefParam = (u.searchParams.get('r') || u.searchParams.get('ref') || u.searchParams.get('utm_source') || '').toLowerCase().trim();
+          var extRef = '';
+          if (document.referrer) {
+            try {
+              var ru = new URL(document.referrer);
+              var rHost = ru.hostname.toLowerCase().replace(/^www\./, '');
+              var ownH = location.hostname.toLowerCase().replace(/^www\./, '');
+              if (rHost && rHost !== ownH && rHost !== 'localhost' && rHost !== '127.0.0.1') {
+                extRef = document.referrer.slice(0, 140);
+              }
+            } catch (e) {}
+          }
+          var classifyExt = function (refUrl, landingPath) {
+            try {
+              var rh = new URL(refUrl).hostname.toLowerCase().replace(/^www\./, '');
+              if (/(google\.|bing\.com|duckduckgo\.com|yahoo\.com|yandex\.|baidu\.com|chatgpt\.com|perplexity\.ai|claude\.ai|gemini\.google\.com|copilot\.microsoft\.com|search\.brave\.com|ecosia\.org|kagi\.com)/.test(rh)) return 'seo:' + rh + '|lp:' + landingPath;
+              if (/(dev\.to|hashnode\.com|medium\.com|wordpress\.com|substack\.com|telegra\.ph|gist\.github\.com|write\.as|quora\.com)/.test(rh)) return 'blog:' + rh + '|lp:' + landingPath;
+              if (/(youtube\.com|youtu\.be|tiktok\.com|instagram\.com)/.test(rh)) return 'video:' + rh + '|lp:' + landingPath;
+              if (/(pinterest\.|pin\.it|tumblr\.com|mastodon|bsky\.app|gumroad\.com|t\.me|telegram|twitter\.com|x\.com|t\.co|reddit\.com|redd\.it|facebook\.com|fb\.me|linkedin\.com|lnkd\.in|news\.ycombinator\.com)/.test(rh)) return 'social:' + rh + '|lp:' + landingPath;
+              return 'backlink:' + rh + '|lp:' + landingPath;
+            } catch (e) { return ''; }
+          };
+          var attr = '';
+          if (rawRefParam) {
+            var m = rawRefParam.match(/^([a-z]{1,2})(\d+)$/) || rawRefParam.match(/^([a-z0-9_.-]+?)(?:-([a-z0-9]+))?$/);
+            var baseKey = REF_MAP[rawRefParam] ? rawRefParam : (m ? m[1] : rawRefParam);
+            var postTag = !REF_MAP[rawRefParam] && m && m[2] ? ('#' + m[2]) : '';
+            var mapped = REF_MAP[baseKey] || ('social:' + baseKey.slice(0, 20));
+            attr = mapped + postTag + '|lp:' + lp;
+            try { localStorage.setItem('_ref', attr.slice(0, 195)); localStorage.setItem('_ref_exp', String(Date.now() + 14 * 86400000)); } catch (e) {}
+            try { sessionStorage.setItem('_ref', attr.slice(0, 195)); } catch (e) {}
+            u.searchParams.delete('r'); u.searchParams.delete('ref'); u.searchParams.delete('utm_source'); u.searchParams.delete('utm_medium'); u.searchParams.delete('utm_campaign');
+            history.replaceState(null, '', u.pathname + (u.search ? u.search : '') + (u.hash || ''));
+          } else {
+            try { var exp = Number(localStorage.getItem('_ref_exp') || 0); if (exp && Date.now() < exp) attr = localStorage.getItem('_ref') || ''; } catch (e) {}
+            if (!attr) { try { attr = sessionStorage.getItem('_ref') || ''; } catch (e) {} }
+            if (extRef && (!attr || isNewSession)) {
+              var nextAttr = classifyExt(extRef, lp);
+              if (nextAttr) {
+                attr = nextAttr;
+                try { localStorage.setItem('_ref', attr.slice(0, 195)); localStorage.setItem('_ref_exp', String(Date.now() + 14 * 86400000)); } catch (e) {}
+                try { sessionStorage.setItem('_ref', attr.slice(0, 195)); } catch (e) {}
+              }
+            }
+          }
+          window.__ref = attr;
+          var qaFlag = u.searchParams.get('qa');
+          if (qaFlag === '1' || qaFlag === '0') {
+            try {
+              if (qaFlag === '1') localStorage.setItem('_adm', '1');
+              else localStorage.removeItem('_adm');
+            } catch (e) {}
+            u.searchParams.delete('qa');
+            history.replaceState(null, '', u.pathname + (u.search ? u.search : '') + (u.hash || ''));
+          }
+          var isAdm = false;
+          try { isAdm = localStorage.getItem('_adm') === '1'; } catch (e) {}
+          window.__isAdm = isAdm;
+          var patchGoLink = function (ev) {
+            try {
+              var a = ev.target && ev.target.closest ? ev.target.closest('a[href^="/api/go"]') : null;
+              if (!a) return;
+              var gu = new URL(a.getAttribute('href'), location.origin);
+              if (sid && !gu.searchParams.get('sid')) gu.searchParams.set('sid', sid);
+              if (attr && !gu.searchParams.get('attr')) gu.searchParams.set('attr', attr);
+              if (isAdm) gu.searchParams.set('adm', '1');
+              a.setAttribute('href', gu.pathname + gu.search);
+            } catch (e) {}
+          };
+          ['pointerdown', 'focusin', 'auxclick', 'click'].forEach(function (t) {
+            document.addEventListener(t, patchGoLink, true);
+          });
+          if (window.fetch) {
+            var origFetch = window.fetch.bind(window);
+            window.fetch = function (input, init) {
+              try {
+                var urlStr = typeof input === 'string' ? input : (input && input.url) || '';
+                if (urlStr.indexOf('/api/track') !== -1) {
+                  if (isAdm) {
+                    return Promise.resolve(new Response('{"ok":true,"skipped":"admin"}', { status: 200, headers: { 'Content-Type': 'application/json' } }));
+                  }
+                  if (init && typeof init.body === 'string') {
+                    var obj = JSON.parse(init.body);
+                    var changed = false;
+                    var fallbackRef = attr || (lp ? ('direct|lp:' + lp) : '');
+                    if (!obj.referrer && fallbackRef) { obj.referrer = fallbackRef; changed = true; }
+                    if (!obj.sid && sid) { obj.sid = sid; changed = true; }
+                    if (changed) init = Object.assign({}, init, { body: JSON.stringify(obj) });
+                  }
+                } else if ((urlStr.indexOf('/api/unlock') !== -1 || urlStr.indexOf('/api/submit') !== -1) && init && typeof init.body === 'string') {
+                  var uObj = JSON.parse(init.body);
+                  var uChanged = false;
+                  if (!uObj.referrer && attr) { uObj.referrer = attr; uChanged = true; }
+                  if (!uObj.sid && sid) { uObj.sid = sid; uChanged = true; }
+                  if (uChanged) init = Object.assign({}, init, { body: JSON.stringify(uObj) });
+                }
+              } catch (e) {}
+              return origFetch(input, init);
+            };
+          }
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body
+    class="min-h-screen antialiased flex flex-col"
+    style="background-color:#FFFFFF;background-image:radial-gradient(circle at 90% 4%, rgba(159, 232, 112, 0.14) 0%, rgba(159, 232, 112, 0) 34%), radial-gradient(circle at 8% 16%, rgba(242, 247, 245, 0.88) 0%, rgba(255, 255, 255, 0) 42%);color:#0D2920;"
+  >
+    {chrome === 'immersive' ? (
+      <slot name="hud" />
+    ) : (
+      <header
+        class="sticky top-0 z-40 border-b backdrop-blur-md"
+        style="background:rgba(255,255,255,0.94);border-color:rgba(14,79,60,0.11);"
+      >
+        <div class="mx-auto flex max-w-[1200px] items-center justify-between gap-2 sm:gap-4 px-3.5 sm:px-7 py-2.5 sm:py-3">
+          <a href={homeHref} class="inline-flex items-center gap-2.5 shrink-0 min-w-0 group" aria-label="WattReturn Home">
+            <span
+              class="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-[11px] shadow-xs transition-transform duration-200 group-hover:scale-[1.03]"
+              style="background:#0E4F3C;box-shadow:0 6px 14px -6px rgba(14,79,60,0.45);"
+              aria-hidden="true"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="4.6" fill="#9FE870" />
+                <path
+                  d="M12 2.4V5.1M12 18.9V21.6M2.4 12H5.1M18.9 12H21.6M5.2 5.2L7.1 7.1M16.9 16.9L18.8 18.8M18.8 5.2L16.9 7.1M7.1 16.9L5.2 18.8"
+                  stroke="#9FE870"
+                  stroke-width="2.1"
+                  stroke-linecap="round"
+                />
+                <path
+                  d="M12.7 8.4L10.3 12.2H12.2L11.3 15.6L13.9 11.7H12L12.7 8.4Z"
+                  fill="#0E4F3C"
+                />
+              </svg>
+            </span>
+            <span class="flex items-baseline gap-2 min-w-0">
+              <span class="font-display text-[1.08rem] sm:text-[1.2rem] font-extrabold tracking-[-0.025em]" style="color:#0E4F3C;">
+                WattReturn
+              </span>
+              <span class="hidden lg:inline text-xs font-semibold tracking-[-0.01em]" style="color:#708A81;">
+                {chromeI18n.brandTag}
+              </span>
+            </span>
+          </a>
+
+          <nav aria-label="Primary" class="hidden md:flex items-center gap-1 text-[0.84rem] font-semibold" style="color:#48635A;">
+            {navLinks.map((item) => {
+              const isActive =
+                cleanPathname === item.href ||
+                (item.matchPrefix && cleanPathname.startsWith(item.matchPrefix)) ||
+                (item.href !== '/' && cleanPathname.startsWith(item.href));
+              return (
+                <a
+                  href={item.href}
+                  class="rounded-full px-3.5 py-1.5 transition-colors hover:bg-[#F2F7F5]"
+                  style={isActive ? 'color:#0E4F3C;background:#F2F7F5;font-weight:700;' : 'color:#48635A;'}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
+          </nav>
+
+          <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <nav
+              aria-label="Language switcher"
+              class="inline-flex items-center rounded-full p-0.5 sm:p-1"
+              style="background:#F2F7F5;"
+            >
+              {langPills.map((lp) => {
+                const active = siteLang === lp.code;
+                return (
+                  <a
+                    href={lp.href}
+                    hreflang={lp.code}
+                    aria-current={active ? 'page' : undefined}
+                    class="rounded-full px-2 sm:px-2.5 py-1 font-mono text-[11px] sm:text-xs font-bold transition-all"
+                    style={
+                      active
+                        ? 'background:#0E4F3C;color:#9FE870;box-shadow:0 2px 8px -2px rgba(14,79,60,0.35);'
+                        : 'color:#48635A;'
+                    }
+                  >
+                    {lp.label}
+                  </a>
+                );
+              })}
+            </nav>
+
+            <details class="relative md:hidden">
+              <summary
+                aria-label="Open navigation menu"
+                class="list-none cursor-pointer flex h-8 w-8 items-center justify-center rounded-full border text-sm font-bold select-none"
+                style="background:#FFFFFF;border-color:rgba(14,79,60,0.16);color:#0E4F3C;"
+              >
+                ☰
+              </summary>
+              <div
+                class="absolute right-0 mt-2 w-52 rounded-2xl border p-2 shadow-xl z-50 flex flex-col gap-0.5 text-sm"
+                style="background:#FFFFFF;border-color:rgba(14,79,60,0.14);box-shadow:0 18px 40px -12px rgba(14,79,60,0.22);"
+              >
+                <a href={homeHref} class="rounded-xl px-3 py-2 font-bold" style="color:#0E4F3C;background:#F2F7F5;">
+                  {chromeI18n.mobileSim}
+                </a>
+                {navLinks.map((item) => (
+                  <a href={item.href} class="rounded-xl px-3 py-2 font-semibold hover:bg-[#F2F7F5]" style="color:#0D2920;">
+                    {item.label}
+                  </a>
+                ))}
+                <a href="/contact/" class="rounded-xl px-3 py-2 font-medium hover:bg-[#F2F7F5]" style="color:#48635A;">
+                  {chromeI18n.mobileContact}
+                </a>
+              </div>
+            </details>
+          </div>
+        </div>
+      </header>
+    )}
+
+    <main class="flex-1">
+      <slot />
+    </main>
+
+    <NextStepStrip items={nextSteps} hide={hideNextSteps || chrome === 'immersive' || pageType === '404'} />
+
+    <footer
+      class="border-t py-10 text-xs"
+      style="background:#F2F7F5;border-color:rgba(14,79,60,0.11);color:#48635A;"
+    >
+      <div class="mx-auto max-w-[1200px] px-4 sm:px-7 space-y-6">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div class="flex items-center gap-2.5">
+            <span
+              class="inline-flex h-7 w-7 items-center justify-center rounded-lg"
+              style="background:#0E4F3C;"
+              aria-hidden="true"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                <circle cx="12" cy="12" r="4.8" fill="#9FE870" />
+                <path
+                  d="M12 2.5V5.2M12 18.8V21.5M2.5 12H5.2M18.8 12H21.5"
+                  stroke="#9FE870"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </span>
+            <span class="font-display text-sm font-extrabold" style="color:#0E4F3C;">
+              © {SITE.year} {SITE.name}
+            </span>
+            <span class="hidden sm:inline" style="color:#708A81;">· {chromeI18n.footerTagline}</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            {langPills.map((lp) => (
+              <a
+                href={lp.href}
+                hreflang={lp.code}
+                class="rounded-full px-3 py-1 font-semibold transition-colors"
+                style={
+                  siteLang === lp.code
+                    ? 'background:#0E4F3C;color:#9FE870;'
+                    : 'background:#FFFFFF;color:#0E4F3C;border:1px solid rgba(14,79,60,0.12);'
+                }
+              >
+                {lp.full}
+              </a>
+            ))}
+          </div>
+        </div>
+
+        <div
+          class="flex flex-wrap items-center justify-between gap-4 pt-4 border-t"
+          style="border-color:rgba(14,79,60,0.09);"
+        >
+          <div class="flex flex-wrap items-center gap-x-5 gap-y-2 font-semibold" style="color:#0D2920;">
+            {chromeI18n.footerLinks.map((fl) => (
+              <a href={fl.href} class="hover:underline">{fl.label}</a>
+            ))}
+          </div>
+          <span class="font-mono text-[11px]" style="color:#708A81;">
+            PVGIS 5.3 · 800W AC Clipping · 88% LFP RTE
+          </span>
+        </div>
+
+        <p class="text-[11px] leading-relaxed max-w-4xl" style="color:#708A81;">
+          <strong>{chromeI18n.disclosureTitle}</strong> {chromeI18n.disclosureBefore}<code>/api/go</code>{chromeI18n.disclosureAfter}
+        </p>
+      </div>
+    </footer>
+
+    <SiteTelemetry site={SITE} />
+  </body>
+</html>

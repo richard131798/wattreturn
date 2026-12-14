@@ -1,0 +1,487 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import SolarPaybackApp from '../../components/SolarPaybackApp.astro';
+import {
+  CITIES,
+  HARDWARE_BY_SLUG,
+  LOCALE_UI,
+  computeSolarPayback,
+  formatMoney,
+  formatTariff,
+  getRegionalAffiliateSlug,
+} from '../../data/solar-data';
+
+const ui = LOCALE_UI.de;
+
+const HREFLANGS = [
+  { lang: 'en', href: 'https://wattreturn.com/' },
+  { lang: 'de', href: 'https://wattreturn.com/de/' },
+  { lang: 'fr', href: 'https://wattreturn.com/fr/' },
+  { lang: 'ja', href: 'https://wattreturn.com/ja/' },
+  { lang: 'x-default', href: 'https://wattreturn.com/' },
+];
+
+const PAGE_TITLE = 'Balkonkraftwerk Rechner 2026: Mit & ohne Speicher';
+
+const DACH_SLUGS = [
+  'berlin',
+  'munich',
+  'hamburg',
+  'cologne',
+  'frankfurt',
+  'stuttgart',
+  'dusseldorf',
+  'leipzig',
+  'freiburg',
+  'nuremberg',
+  'vienna',
+  'zurich',
+  'graz',
+];
+
+const dachRows = DACH_SLUGS.map((slug) => {
+  const city = CITIES.find((c) => c.slug === slug)!;
+  const noBat = computeSolarPayback({
+    citySlug: city.slug,
+    systemKey: 'balcony800',
+    orientation: 'south',
+  });
+  const withBat = computeSolarPayback({
+    citySlug: city.slug,
+    systemKey: 'balcony2000_bat32',
+    orientation: 'south',
+  });
+  return { city, noBat, withBat };
+});
+
+const deKits = [
+  {
+    spec: HARDWARE_BY_SLUG['anker-solix'],
+    rank: 'Testsieger All-in-One',
+    highlight: '4 unabhängige MPPTs (bis 2.400W DC) · IP65 Outdoor · Shelly Pro 3EM',
+    dePitch:
+      'Integrierter 800W-Wechselrichter, 4 getrennte MPPT-Tracker für verschattete oder gemischte Ost-West-Module und robuste IP65-Bauweise inkl. Heizfolie für kalte Wintertage.',
+    deIdeal: 'Ideal für 4-Modul-Balkone (2.000Wp) mit minimalem Kabelsalat.',
+    ctaLabel: 'Anker SOLIX prüfen →',
+  },
+  {
+    spec: HARDWARE_BY_SLUG['zendure'],
+    rank: 'Bestes €/kWh-Verhältnis',
+    highlight: 'Bidirektionales AC-Laden · Shelly Pro 3EM & Ecotracker IR · 4 MPPTs',
+    dePitch:
+      'Verkürzt die Speicher-Amortisation durch den günstigsten Straßenpreis pro kWh. Lädt im dunklen Winter per dynamischem Stromtarif (z. B. Tibber) nachts günstig nach.',
+    deIdeal: 'Ideal für Sparfüchse, Ecotracker-Nutzer und Home-Assistant-Setups.',
+    ctaLabel: 'Zendure prüfen →',
+  },
+  {
+    spec: HARDWARE_BY_SLUG['ecoflow'],
+    rank: 'Bester Smart-Plug-Speicher',
+    highlight: 'Smart-Plug-Steuerung ohne Sicherungskasten · IP65 (STREAM) · 10 J. Garantie',
+    dePitch:
+      'Die stärkste Lösung für Mieter ohne Elektriker-Zugang zum Zählerschrank: EcoFlow Smart Plugs melden Kühlschrank, Homeoffice und Waschmaschine in Echtzeit an den Speicher.',
+    deIdeal: 'Ideal für Mietwohnungen ohne Shelly-Einbau im Verteilerkasten.',
+    ctaLabel: 'EcoFlow prüfen →',
+  },
+];
+
+const walkAwayRules = [
+  {
+    tag: 'Regel 1 · Grundlast',
+    title: 'Homeoffice mit über 250W Tages-Grundlast',
+    body: 'Wenn tagsüber ohnehin PC, Monitore, Router, NAS und Kühlschrank laufen, verbrauchen Sie den Solarstrom zweier Module bereits direkt zu 70–85 %. Ein 900-€-Speicher findet kaum noch Überschuss zum Verschieben: Das nackte 880Wp-Set ist 3 Jahre früher im Plus.',
+  },
+  {
+    tag: 'Regel 2 · Modulleistung',
+    title: 'Nur Platz für 2 Module (≤ 900Wp)',
+    body: 'Zwei 440Wp-Module erzeugen an bewölkten Tagen und im Übergangsjahr zu wenig Überschuss, um einen 2–3 kWh-Akku regelmäßig voll zu laden. Unter 1.600Wp Modulleistung brauchen Speicher-Zusatzkosten in Deutschland fast immer über 7,5 Jahre.',
+  },
+  {
+    tag: 'Regel 3 · Ausrichtung',
+    title: 'Nordbalkon oder starker Nachbarschaftsschatten',
+    body: 'Sinkt der reale Jahresertrag durch Nordausrichtung oder dauerhafte Verschattung unter ~650 kWh/kWp, bricht die Wirtschaftlichkeit jedes Speichers weg. Prüfen Sie zuerst ein günstiges 2-Modul-Set ohne Akku, oder verzichten Sie bei dauerhaftem Vollschatten ganz.',
+  },
+];
+
+const faqs = [
+  {
+    q: 'Wie melde ich ein 800W-Balkonkraftwerk 2026 im Marktstammdatenregister (MaStR) an?',
+    a: 'Nach Solarpaket I reicht eine einzige, kostenlose Online-Eintragung im Marktstammdatenregister der Bundesnetzagentur innerhalb eines Monats nach Inbetriebnahme. Die frühere Doppelmeldung beim lokalen Netzbetreiber entfällt für steckerfertige Anlagen bis 800 VA Wechselrichterleistung und maximal 2.000Wp Modulleistung.',
+  },
+  {
+    q: 'Schuko-Stecker oder Wieland-Steckdose: Was gilt 2026?',
+    a: 'Die aktualisierte Produktnorm und das Solarpaket I erlauben den Betrieb steckerfertiger Solargeräte bis 800W praxisüblich an der normalen Schuko-Steckdose. Bei sehr alten Altbauleitungen lohnt dennoch ein kurzer Blick auf die Absicherung des Stromkreises (keine Mehrfachsteckdose verwenden).',
+  },
+  {
+    q: 'Bringt ein Shelly Pro 3EM für Nulleinspeisung wirklich mehr Rendite?',
+    a: 'Ja, deutlich. Ohne dynamische Lastmessung speist ein Balkonkraftwerk-Speicher abends oft pauschal 200W ein, auch wenn gerade nur 85W verbraucht werden. Mit einem Shelly Pro 3EM im Zählerschrank oder einem optischen Ecotracker am digitalen Zähler steigt die reale Eigenverbrauchsquote um 15–25 %.',
+  },
+  {
+    q: 'Gilt 2026 weiterhin 0 % Mehrwertsteuer auf Balkonkraftwerke und Speicher?',
+    a: 'Ja. In Deutschland greift der Nullsteuersatz (§ 12 Abs. 3 UStG) sowohl für Solarmodule und 800W-Wechselrichter als auch für zugehörige Batteriespeicher und Montagematerial für Wohngebäude. Händler weisen den Endpreis direkt mit 0 % MwSt aus.',
+  },
+];
+
+const appLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: 'WattReturn Balkonkraftwerk & Speicher Rechner 2026',
+  url: 'https://wattreturn.com/de/',
+  inLanguage: 'de',
+  applicationCategory: 'UtilitiesApplication',
+  operatingSystem: 'Any',
+  isAccessibleForFree: true,
+  description: ui.pageDesc,
+  offers: {
+    '@type': 'Offer',
+    price: '0',
+    priceCurrency: 'EUR',
+  },
+};
+
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqs.map((item) => ({
+    '@type': 'Question',
+    name: item.q,
+    acceptedAnswer: {
+      '@type': 'Answer',
+      text: item.a,
+    },
+  })),
+};
+
+const nextSteps = [
+  {
+    href: '/resources/balkonkraftwerk-800w-amortisation-2026/',
+    label: 'DE Ratgeber',
+    title: '800W + Speicher Amortisation 2026',
+    desc: 'Rechenbeispiele für Berlin, München & Hamburg nach Solarpaket I.',
+  },
+  {
+    href: '/de/vergleich/anker-solix-vs-zendure/',
+    label: 'Hardware-Vergleich',
+    title: 'Anker SOLIX vs. Zendure SolarFlow',
+    desc: '€/kWh-Kosten, dynamische Wintertarife & Shelly-3EM-Latenz im Direktvergleich.',
+  },
+  {
+    href: '/de/staedte/',
+    label: 'Alle Städte',
+    title: 'Alle 13 DACH-Städte im Überblick',
+    desc: 'PVGIS-Sonnenerträge, Stromtarife und 10-Jahres-Cashflow für Deutschland, Österreich & Schweiz.',
+  },
+];
+
+function verdictPill(v: string) {
+  if (v === 'worth-it') return { text: 'Speicher lohnt sich', cls: 'bg-[#E9F9DF] text-[#09382A] border-[#9FE870]' };
+  if (v === 'borderline') return { text: 'Grenzfall', cls: 'bg-[#FEF9C3] text-[#713F12] border-[#FDE047]' };
+  return { text: 'Ohne Akku besser', cls: 'bg-[#F2F7F5] text-[#48635A] border-[#CBD5E1]' };
+}
+---
+
+<BaseLayout
+  lang="de"
+  title={PAGE_TITLE}
+  description={ui.pageDesc}
+  hreflangLinks={HREFLANGS}
+  jsonLd={[appLd, faqLd]}
+  pageType="locale-de"
+  nextSteps={nextSteps}
+>
+  <!-- Compact Nordic Hero + Immediate First-Fold Simulator -->
+  <section data-track-sec="hero" class="border-b bg-[#F2F7F5]" style="border-color: var(--border-subtle);">
+    <div class="mx-auto max-w-6xl px-4 pt-3.5 pb-2.5 sm:px-6 sm:pt-6 sm:pb-4">
+      <div class="hidden sm:inline-flex items-center gap-2 rounded-full border bg-white px-3 py-1 text-xs font-semibold text-[#0E4F3C]" style="border-color: var(--border-subtle);">
+        <span class="h-2 w-2 rounded-full bg-[#9FE870]"></span>
+        Solarpaket I · 800W WR / 2.000Wp · DACH 2026
+      </div>
+
+      <h1 class="sm:mt-2.5 font-display text-[1.45rem] leading-[1.15] font-extrabold tracking-tight text-[#0D2920] sm:text-4xl">
+        Balkonkraftwerk &amp; Speicher Rechner 2026
+      </h1>
+      <p class="mt-1.5 max-w-3xl text-xs leading-relaxed text-[#48635A] sm:text-base">
+        Gerechnet nach <strong class="text-[#0D2920]">Solarpaket I (800W WR / 2.000Wp)</strong> mit realen
+        <strong class="text-[#0D2920]">PVGIS-Sonnenkurven für DACH-Städte</strong>, <strong class="text-[#0D2920]">88 % LFP-Speicherwirkungsgrad</strong>
+        und getrenntem Vergleich <strong class="text-[#0D2920]">„Mit Speicher vs. Ohne Speicher“</strong>, sofort im Browser ohne Anmeldung.
+      </p>
+    </div>
+
+    <div id="calculator" class="mx-auto max-w-6xl px-4 pb-8 sm:px-6 sm:pb-10">
+      <SolarPaybackApp locale="de" initialCity="berlin" initialSystem="balcony2000_bat32" initialOrient="south" />
+    </div>
+  </section>
+
+  <!-- DACH 13-City Dynamic Benchmark Table -->
+  <section data-track-sec="cities" class="embed-hide mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+      <div>
+        <span class="font-mono text-xs font-semibold uppercase tracking-wider text-[#0E4F3C]">
+          PVGIS DACH-Referenz · Süd 30° · 58 % Tagesverbrauch
+        </span>
+        <h2 class="mt-1 font-display text-2xl font-bold tracking-tight text-[#0D2920] sm:text-3xl">
+          DACH Städte-Benchmark: 880Wp Ohne Speicher vs. 2.000Wp + 3,2 kWh Akku
+        </h2>
+      </div>
+      <div class="flex flex-wrap items-center gap-4">
+        <a
+          href="/de/staedte/"
+          class="text-sm font-bold text-[#0E4F3C] underline decoration-[#9FE870] decoration-2 underline-offset-4 hover:text-[#09382A]"
+        >
+          Alle Städte (DACH-Atlas) →
+        </a>
+        <a
+          href="/resources/balkonkraftwerk-800w-amortisation-2026/"
+          class="text-sm font-bold text-[#0E4F3C] underline decoration-[#9FE870] decoration-2 underline-offset-4 hover:text-[#09382A]"
+        >
+          Rechenmethodik &amp; Solarpaket I →
+        </a>
+      </div>
+    </div>
+
+    <p class="mt-2 text-sm text-[#48635A]">
+      Alle Werte basieren auf 0,00 €/kWh Überschussvergütung, 88 % LFP-Rundtrip-Wirkungsgrad und +2,5 %/Jahr Strompreisentwicklung.
+      Hinweis Schweiz: In Zürich gilt laut ESTI steckerfertig weiterhin die 600W-AC-Grenze (T13).
+    </p>
+
+    <div class="mt-6 overflow-x-auto rounded-2xl border bg-white shadow-xs" style="border-color: var(--border-subtle);">
+      <table class="w-full min-w-[760px] border-collapse text-left text-sm">
+        <thead>
+          <tr class="border-b bg-[#F2F7F5] text-xs font-bold uppercase tracking-wider text-[#48635A]" style="border-color: var(--border-subtle);">
+            <th class="px-4 py-3.5">Stadt</th>
+            <th class="px-3 py-3.5 text-right">Sonne</th>
+            <th class="px-3 py-3.5 text-right">Tarif</th>
+            <th class="px-3 py-3.5 text-right">880Wp Ohne Akku</th>
+            <th class="px-3 py-3.5 text-right">2.000Wp + 3,2 kWh</th>
+            <th class="px-3 py-3.5 text-right">10-J.-Netto (Akku)</th>
+            <th class="px-3 py-3.5">Speicher-Urteil</th>
+            <th class="px-4 py-3.5 text-right">Rechner</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y" style="border-color: var(--border-subtle);">
+          {dachRows.map(({ city, noBat, withBat }) => {
+            const pill = verdictPill(withBat.batteryComparison.verdict);
+            return (
+              <tr class="transition hover:bg-[#F2F7F5]/60">
+                <td class="px-4 py-3 font-semibold text-[#0D2920]">
+                  <a href={`/de/staedte/${city.slug}/`} class="hover:text-[#0E4F3C] hover:underline">
+                    {city.localName}
+                  </a>
+                  <span class="ml-1.5 font-mono text-[11px] font-medium text-[#708A81]">{city.countryCode}</span>
+                </td>
+                <td class="px-3 py-3 text-right font-mono text-xs tabular-nums text-[#48635A]">
+                  {city.yieldPerKwp.toLocaleString('de-DE')} kWh/kWp
+                </td>
+                <td class="px-3 py-3 text-right font-mono text-xs tabular-nums text-[#48635A]">
+                  {formatTariff(noBat.tariffLocal, city.currency)}
+                </td>
+                <td class="px-3 py-3 text-right font-mono text-xs tabular-nums">
+                  <span class="font-bold text-[#0E4F3C]">{noBat.paybackYears.toFixed(1).replace('.', ',')} J.</span>
+                  <span class="block text-[11px] text-[#708A81]">
+                    {formatMoney(Math.round(noBat.year1SavingsLocal), city.currency)}/J
+                  </span>
+                </td>
+                <td class="px-3 py-3 text-right font-mono text-xs tabular-nums">
+                  <span class="font-bold text-[#0D2920]">{withBat.paybackYears.toFixed(1).replace('.', ',')} J.</span>
+                  <span class="block text-[11px] text-[#708A81]">
+                    {formatMoney(Math.round(withBat.year1SavingsLocal), city.currency)}/J
+                  </span>
+                </td>
+                <td class="px-3 py-3 text-right font-mono text-xs font-bold tabular-nums text-[#0E4F3C]">
+                  +{formatMoney(Math.round(withBat.tenYearNetLocal), city.currency)}
+                </td>
+                <td class="px-3 py-3">
+                  <span class={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${pill.cls}`}>
+                    {pill.text}
+                  </span>
+                </td>
+                <td class="px-4 py-3 text-right">
+                  <a
+                    href={`/de/?city=${city.slug}&system=balcony2000_bat32#calculator`}
+                    class="inline-flex items-center rounded-full bg-[#E9F9DF] px-3 py-1 text-xs font-bold text-[#09382A] transition hover:bg-[#9FE870]"
+                  >
+                    Laden →
+                  </a>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Winner-First Top 2026 Balcony Storage Kits -->
+  <section data-track-sec="kits" class="embed-hide border-y bg-[#F2F7F5] py-12" style="border-color: var(--border-subtle);">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <span class="font-mono text-xs font-semibold uppercase tracking-wider text-[#0E4F3C]">
+            Winner-First Hardware-Check 2026
+          </span>
+          <h2 class="mt-1 font-display text-2xl font-bold tracking-tight text-[#0D2920] sm:text-3xl">
+            {ui.kitsHeading}
+          </h2>
+          <p class="mt-1 text-sm text-[#48635A]">{ui.kitsSub}</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-4">
+          <a
+            href="/de/vergleich/anker-solix-vs-zendure/"
+            class="text-sm font-bold text-[#0E4F3C] underline decoration-[#9FE870] decoration-2 underline-offset-4 hover:text-[#09382A]"
+          >
+            Anker SOLIX vs. Zendure →
+          </a>
+          <a
+            href="/de/vergleich/anker-solix-vs-ecoflow/"
+            class="text-sm font-bold text-[#0E4F3C] underline decoration-[#9FE870] decoration-2 underline-offset-4 hover:text-[#09382A]"
+          >
+            Anker SOLIX vs. EcoFlow →
+          </a>
+        </div>
+      </div>
+
+      <div class="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-3">
+        {deKits.map((item, idx) => (
+          <article
+            class={`flex flex-col justify-between rounded-2xl border bg-white p-6 shadow-xs transition hover:-translate-y-0.5 ${idx === 0 ? 'ring-2 ring-[#0E4F3C]' : ''}`}
+            style="border-color: var(--border-subtle);"
+          >
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span class={`rounded-full px-3 py-1 text-xs font-bold ${idx === 0 ? 'bg-[#0E4F3C] text-white' : 'bg-[#E9F9DF] text-[#09382A]'}`}>
+                  {item.rank}
+                </span>
+                <span class="font-mono text-xs font-bold text-[#0D2920]">{item.spec.priceEur}</span>
+              </div>
+
+              <h3 class="mt-4 font-display text-xl font-extrabold text-[#0D2920]">
+                {item.spec.brand}
+              </h3>
+              <p class="font-mono text-xs font-medium text-[#0E4F3C]">{item.spec.flagshipModel}</p>
+
+              <p class="mt-3 text-sm leading-relaxed text-[#48635A]">{item.dePitch}</p>
+
+              <dl class="mt-4 grid grid-cols-2 gap-2 rounded-xl bg-[#F2F7F5] p-3 font-mono text-xs">
+                <div>
+                  <dt class="text-[10px] uppercase text-[#708A81]">Solar / MPPT</dt>
+                  <dd class="font-bold text-[#0D2920]">{item.spec.maxSolarInputW}W · {item.spec.mpptCount} MPPT</dd>
+                </div>
+                <div>
+                  <dt class="text-[10px] uppercase text-[#708A81]">Akku (Basis–Max)</dt>
+                  <dd class="font-bold text-[#0D2920]">{item.spec.baseBatteryKwh}–{item.spec.maxBatteryKwh} kWh</dd>
+                </div>
+                <div>
+                  <dt class="text-[10px] uppercase text-[#708A81]">Schutz / Garantie</dt>
+                  <dd class="font-bold text-[#0D2920]">{item.spec.ipRating} · {item.spec.warrantyYears} J.</dd>
+                </div>
+                <div>
+                  <dt class="text-[10px] uppercase text-[#708A81]">Nulleinspeisung</dt>
+                  <dd class="truncate font-bold text-[#0D2920]" title={item.spec.smartMeterSupport}>
+                    {item.spec.slug === 'ecoflow' ? 'Smart Plugs / 3EM' : 'Shelly Pro 3EM'}
+                  </dd>
+                </div>
+              </dl>
+
+              <p class="mt-3 text-xs font-medium text-[#0E4F3C]">✓ {item.deIdeal}</p>
+            </div>
+
+            <div class="mt-5 pt-4 border-t" style="border-color: var(--border-subtle);">
+              <a
+                href={`/api/go?p=${getRegionalAffiliateSlug(item.spec.slug, 'de')}&pos=de_kits`}
+                target="_blank"
+                rel="sponsored nofollow noopener"
+                class={`flex w-full items-center justify-center rounded-full px-4 py-2.5 text-sm font-extrabold transition ${idx === 0 ? 'ui-btn-primary' : 'ui-btn-forest'}`}
+              >
+                {item.ctaLabel}
+              </a>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      <p class="mt-5 rounded-xl border bg-white px-4 py-3 text-xs leading-relaxed text-[#48635A]" style="border-color: var(--border-subtle);">
+        <strong class="text-[#0D2920]">Transparenzhinweis:</strong> {ui.ftcDisclosure}
+      </p>
+    </div>
+  </section>
+
+  <!-- Walk-Away Section -->
+  <section data-track-sec="walkaway" class="embed-hide mx-auto max-w-6xl px-4 py-12 sm:px-6">
+    <div class="rounded-3xl border bg-[#F2F7F5] p-6 sm:p-8" style="border-color: var(--border-strong);">
+      <span class="inline-flex items-center gap-1.5 rounded-full bg-[#0D2920] px-3 py-1 text-xs font-bold text-[#9FE870]">
+        Ehrlicher Kaufstopp-Check
+      </span>
+      <h2 class="mt-3 font-display text-2xl font-extrabold tracking-tight text-[#0D2920] sm:text-3xl">
+        Wann Sie keinen Speicher kaufen sollten
+      </h2>
+      <p class="mt-2 max-w-3xl text-sm text-[#48635A]">
+        Viele Werbeversprechen vermischen die schnelle Rendite der Solarmodule mit den hohen Zusatzkosten des Akkus.
+        Trifft einer dieser drei Punkte auf Ihre Wohnung zu, fahren Sie ohne Speicher finanziell deutlich besser:
+      </p>
+
+      <div class="mt-6 grid grid-cols-1 gap-4 md:grid-cols-3">
+        {walkAwayRules.map((rule) => (
+          <div class="rounded-2xl border bg-white p-5" style="border-color: var(--border-subtle);">
+            <div class="font-mono text-[11px] font-bold uppercase tracking-wider text-[#0E4F3C]">{rule.tag}</div>
+            <h3 class="mt-1.5 font-display text-lg font-bold text-[#0D2920]">{rule.title}</h3>
+            <p class="mt-2 text-sm leading-relaxed text-[#48635A]">{rule.body}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- Solarpaket I 2026 FAQ + Deep-Dive Links -->
+  <section data-track-sec="faq" class="embed-hide border-t bg-white py-12" style="border-color: var(--border-subtle);">
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <div class="grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div class="lg:col-span-4">
+          <span class="font-mono text-xs font-semibold uppercase tracking-wider text-[#0E4F3C]">
+            Solarpaket I · Praxis-FAQ
+          </span>
+          <h2 class="mt-1 font-display text-2xl font-bold tracking-tight text-[#0D2920]">
+            Häufige Fragen zum Balkonkraftwerk 2026
+          </h2>
+          <p class="mt-2 text-sm leading-relaxed text-[#48635A]">
+            Die wichtigsten Regeln für Deutschland rund um MaStR, Schuko-Stecker, Smart Meter und Nullsteuersatz, kompakt auf den Punkt.
+          </p>
+
+          <div class="mt-6 flex flex-col gap-2.5">
+            <a
+              href="/resources/balkonkraftwerk-800w-amortisation-2026/"
+              class="rounded-xl border bg-[#F2F7F5] p-3.5 text-sm font-bold text-[#0D2920] transition hover:border-[#0E4F3C]"
+              style="border-color: var(--border-subtle);"
+            >
+              Ratgeber: 800W + Speicher Amortisation 2026 →
+            </a>
+            <a
+              href="/de/vergleich/anker-solix-vs-zendure/"
+              class="rounded-xl border bg-[#F2F7F5] p-3.5 text-sm font-bold text-[#0D2920] transition hover:border-[#0E4F3C]"
+              style="border-color: var(--border-subtle);"
+            >
+              Vergleich: Anker SOLIX vs. Zendure SolarFlow →
+            </a>
+            <a
+              href="/de/vergleich/anker-solix-vs-ecoflow/"
+              class="rounded-xl border bg-[#F2F7F5] p-3.5 text-sm font-bold text-[#0D2920] transition hover:border-[#0E4F3C]"
+              style="border-color: var(--border-subtle);"
+            >
+              Vergleich: Anker SOLIX vs. EcoFlow STREAM →
+            </a>
+          </div>
+        </div>
+
+        <div class="space-y-3 lg:col-span-8">
+          {faqs.map((item) => (
+            <details class="group rounded-2xl border bg-[#F2F7F5]/60 p-5 open:bg-white" style="border-color: var(--border-subtle);" open>
+              <summary class="cursor-pointer list-none font-display text-base font-bold text-[#0D2920] flex items-center justify-between gap-3">
+                <span>{item.q}</span>
+                <span class="shrink-0 font-mono text-sm text-[#0E4F3C] group-open:rotate-45 transition">+</span>
+              </summary>
+              <p class="mt-2.5 text-sm leading-relaxed text-[#48635A]">{item.a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

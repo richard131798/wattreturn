@@ -1,0 +1,697 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import SolarPaybackApp from '../../../components/SolarPaybackApp.astro';
+import { SITE } from '../../../config/site';
+import {
+  DATA_AUDIT_DATE,
+  DATA_YEAR,
+  FR_CITIES,
+  HARDWARE_BY_SLUG,
+  ORIENTATIONS,
+  SYSTEM_LIST,
+  computeSolarPayback,
+  formatMoney,
+  formatTariff,
+  getCityHreflangLinks,
+  getRegionalAffiliateSlug,
+  type CitySpec,
+  type HardwareKitSpec,
+  type SystemKey,
+} from '../../../data/solar-data';
+
+export function getStaticPaths() {
+  return FR_CITIES.map((city) => ({
+    params: { slug: city.slug },
+    props: { city },
+  }));
+}
+
+interface Props {
+  city: CitySpec;
+}
+
+const { city } = Astro.props;
+
+const tierResults = SYSTEM_LIST.map((sys) =>
+  computeSolarPayback({
+    citySlug: city.slug,
+    systemKey: sys.key,
+    orientation: 'south',
+  })
+);
+
+const bare880 = tierResults.find((r) => r.system.key === 'balcony800')!;
+const bat16 = tierResults.find((r) => r.system.key === 'balcony800_bat16')!;
+const bat32 = tierResults.find((r) => r.system.key === 'balcony2000_bat32')!;
+
+const recommendedSystem: SystemKey =
+  bat32.batteryComparison.verdict === 'worth-it' ? 'balcony2000_bat32' : 'balcony800';
+const recResult = tierResults.find((r) => r.system.key === recommendedSystem)!;
+
+const orientSouth = computeSolarPayback({ citySlug: city.slug, systemKey: 'balcony1600', orientation: 'south' });
+const orientEastWest = computeSolarPayback({ citySlug: city.slug, systemKey: 'balcony1600', orientation: 'eastwest' });
+const orientVert = computeSolarPayback({ citySlug: city.slug, systemKey: 'balcony1600', orientation: 'balcony90' });
+
+// Dynamic French walk-away points
+const walkAwayPoints: string[] = [];
+if (bat32.batteryComparison.verdict === 'worth-it') {
+  walkAwayPoints.push(
+    `Même avec le fort soleil de ${city.localName} (${city.yieldPerKwp.toLocaleString('fr-FR')} kWh/kWc), évitez une batterie 1,6 kWh sur un petit kit 2 panneaux (880Wc) : son amortissement marginal atteint ${bat16.batteryComparison.marginalPaybackYears.toFixed(1)} ans contre ${bat32.batteryComparison.marginalPaybackYears.toFixed(1)} ans sur 4 panneaux (2 000Wc).`
+  );
+  walkAwayPoints.push(
+    `N’ajoutez pas de stockage si vous êtes en télétravail avec un talon de consommation supérieur à 250W en journée : un simple kit 880Wc à ${formatMoney(bare880.upfrontCostLocal, city.currency)} est rentabilisé en ${bare880.paybackYears.toFixed(1)} ans.`
+  );
+} else if (bat32.batteryComparison.verdict === 'borderline') {
+  walkAwayPoints.push(
+    `À ${city.localName} au Tarif Bleu EDF (${formatTariff(city.defaultTariff, city.currency)}), l’ajout d’une batterie 3,2 kWh reste limite : le surcoût batterie demande ${bat32.batteryComparison.marginalPaybackYears.toFixed(1)} ans d’amortissement marginal (contre ${bare880.paybackYears.toFixed(1)} ans pour un kit 880Wc nu).`
+  );
+  walkAwayPoints.push(
+    `Évitez tout stockage si vous n’installez pas au moins 4 panneaux (1 760 à 2 000Wc) avec un compteur Shelly Pro 3EM ou des prises connectées.`
+  );
+} else {
+  walkAwayPoints.push(
+    `À ${city.localName} (${city.yieldPerKwp.toLocaleString('fr-FR')} kWh/kWc à ${formatTariff(city.defaultTariff, city.currency)}), évitez la batterie : le surcoût de stockage met ${bat32.batteryComparison.marginalPaybackYears.toFixed(1)} ans à s’amortir. Un kit plug & play 880Wc sans batterie (~${formatMoney(bare880.upfrontCostLocal, city.currency)}) revient à l’équilibre en ${bare880.paybackYears.toFixed(1)} ans.`
+  );
+  walkAwayPoints.push(
+    `Ne dépassez pas ~${formatMoney(Math.round(bare880.upfrontCostLocal * 1.4), city.currency)} pour un kit 2 panneaux : au Tarif Bleu français, la discipline sur le prix d’achat protège votre gain net sur 10 ans (${formatMoney(bare880.tenYearNetLocal, city.currency)}).`
+  );
+}
+
+// Seasonal stats for 12-month bar chart
+const summerKwh = Math.round(recResult.monthly.filter((m) => m.season === 'summer').reduce((s, m) => s + m.kwh, 0));
+const winterKwh = Math.round(recResult.monthly.filter((m) => m.season === 'winter').reduce((s, m) => s + m.kwh, 0));
+const summerSharePct = Math.round((summerKwh / Math.max(1, recResult.netAnnualKwh)) * 100);
+const peakMonth = recResult.monthly[recResult.peakMonthIdx];
+const minMonth = [...recResult.monthly].sort((a, b) => a.kwh - b.kwh)[0];
+
+// Regional FR Hardware Cards (Winner-First)
+const frKitConfigs: {
+  slug: HardwareKitSpec['slug'];
+  badgeFr: string;
+  pitchFr: string;
+  skipFr: string;
+}[] = [
+  {
+    slug: 'anker-solix',
+    badgeFr: 'Top Choix Tout-en-Un',
+    pitchFr: '4 entrées MPPT indépendantes (jusqu’à 2 400W DC), onduleur 800W intégré, boîtier étanche IP65 et compatibilité Shelly Pro 3EM pour piloter le zéro injection.',
+    skipFr: 'À éviter si vous ne posez que 2 panneaux au nord de la Loire : un kit nu s’amortit plus vite.',
+  },
+  {
+    slug: 'ecoflow',
+    badgeFr: 'Idéal Locataire',
+    pitchFr: 'Prises connectées EcoFlow qui adaptent la puissance injectée au réfrigérateur, bureau ou climatiseur sans jamais ouvrir le tableau électrique.',
+    skipFr: 'À éviter si vous exigez un pilotage 100 % local sans passer par le cloud constructeur.',
+  },
+  {
+    slug: 'zendure',
+    badgeFr: 'Meilleur Coût / kWh',
+    pitchFr: 'Prix au kWh le plus bas du marché avec recharge AC bidirectionnelle compatible Heures Creuses / Tempo EDF et support Shelly Pro 3EM.',
+    skipFr: 'À éviter si vous préférez zéro réglage logiciel et une installation minimaliste.',
+  },
+];
+
+const frKits = frKitConfigs.map((cfg) => ({
+  ...cfg,
+  spec: HARDWARE_BY_SLUG[cfg.slug],
+  affSlug: getRegionalAffiliateSlug(cfg.slug, 'fr'),
+}));
+
+const siblingCities = FR_CITIES.filter((c) => c.slug !== city.slug);
+
+const pageTitle = `Kit Solaire ${city.localName} ${DATA_YEAR} : Rentabilité EDF`;
+const rawDesc = `Kit solaire plug & play à ${city.localName} (${DATA_YEAR}) : ${city.yieldPerKwp} kWh/kWc au tarif EDF ${formatTariff(city.defaultTariff, city.currency)}. Rentabilité 880Wc (${bare880.paybackYears.toFixed(1)} ans) vs batterie (${bat32.paybackYears.toFixed(1)} ans).`;
+const pageDesc = rawDesc.length <= 158 ? rawDesc : rawDesc.slice(0, 155) + '…';
+
+const faqs = [
+  {
+    q: `Quelle est la rentabilité d’un kit solaire plug & play à ${city.localName} en ${DATA_YEAR} ?`,
+    a: `Avec ${city.yieldPerKwp.toLocaleString('fr-FR')} kWh/kWc (Sud 30°) et un tarif EDF de référence à ${formatTariff(city.defaultTariff, city.currency)}, un kit 880Wc sans batterie (~${formatMoney(bare880.upfrontCostLocal, city.currency)}) économise environ ${formatMoney(Math.round(bare880.year1SavingsLocal), city.currency)} la première année et s’amortit en ${bare880.paybackYears.toFixed(1)} ans.`,
+  },
+  {
+    q: `Faut-il ajouter une batterie solaire à ${city.localName} avec le Tarif Bleu EDF ?`,
+    a: `Sur un kit 2 000Wc + 3,2 kWh à ${city.localName}, la batterie ajoute ${formatMoney(bat32.batteryComparison.extraCostLocal, city.currency)} pour ${formatMoney(Math.round(bat32.batteryComparison.extraAnnualSavingsLocal), city.currency)}/an d’économies supplémentaires (${bat32.batteryComparison.marginalPaybackYears.toFixed(1)} ans de retour marginal). Verdict : ${bat32.batteryComparison.verdict === 'worth-it' ? 'rentable avec 4 panneaux et suivi de consommation' : bat32.batteryComparison.verdict === 'borderline' ? 'rentabilité limite face au kit sans batterie' : 'privilégiez un kit sans batterie'}.`,
+  },
+  {
+    q: `Quelles démarches Enedis (CACSI) prévoir à ${city.localName} ?`,
+    a: `Toute installation solaire branchée sur prise domestique nécessite une déclaration CACSI (Convention d’Autoconsommation Sans Injection), gratuite et rapide sur le portail Enedis. Vérifiez également le règlement de copropriété pour la pose sur garde-corps et la résistance au vent.`,
+  },
+];
+
+const webPageLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebPage',
+  name: pageTitle,
+  description: pageDesc,
+  inLanguage: 'fr',
+  url: `${SITE.url}/fr/villes/${city.slug}/`,
+  dateModified: DATA_AUDIT_DATE,
+};
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Simulateur FR', item: `${SITE.url}/fr/` },
+    { '@type': 'ListItem', position: 2, name: 'Villes', item: `${SITE.url}/fr/villes/` },
+    { '@type': 'ListItem', position: 3, name: city.localName, item: `${SITE.url}/fr/villes/${city.slug}/` },
+  ],
+};
+
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faqs.map((f) => ({
+    '@type': 'Question',
+    name: f.q,
+    acceptedAnswer: { '@type': 'Answer', text: f.a },
+  })),
+};
+
+const nextSteps = [
+  {
+    href: '/resources/kit-solaire-plug-and-play-rentabilite-france-2026/',
+    label: 'Guide France 2026',
+    title: 'Rentabilité Plug & Play au Tarif EDF',
+    desc: 'Comparatif Paris, Lyon et Marseille, règles CACSI Enedis et seuil batterie.',
+  },
+  {
+    href: '/fr/comparatif/anker-solix-vs-ecoflow/',
+    label: 'Comparatif Kits',
+    title: 'Anker SOLIX vs EcoFlow STREAM',
+    desc: 'MPPT, prises connectées sans tableau électrique et rendement 10 ans.',
+  },
+  {
+    href: '/fr/villes/',
+    label: 'Villes France',
+    title: 'Comparer les 6 Grandes Villes FR',
+    desc: 'Accès direct au hub des villes françaises et au tableau comparatif national.',
+  },
+];
+---
+
+<BaseLayout
+  lang="fr"
+  title={pageTitle}
+  description={pageDesc}
+  hreflangLinks={getCityHreflangLinks(city.slug)}
+  jsonLd={[webPageLd, breadcrumbLd, faqLd]}
+  pageType="city-fr"
+  nextSteps={nextSteps}
+>
+  <div class="mx-auto max-w-6xl px-4 py-4 sm:px-6 sm:py-9 space-y-7 sm:space-y-10">
+    <!-- Breadcrumb -->
+    <nav aria-label="Fil d'Ariane" class="flex flex-wrap items-center gap-2 text-xs font-medium" style="color: var(--ink-muted);">
+      <a href="/fr/" class="hover:underline">Simulateur Solaire FR</a>
+      <span>/</span>
+      <a href="/fr/villes/" class="hover:underline">Villes</a>
+      <span>/</span>
+      <span class="font-semibold" style="color: var(--ink-primary);">{city.localName}, France</span>
+    </nav>
+
+    <!-- Compact Nordic City Hero (#0E4F3C) -->
+    <section
+      data-track-sec="fr_city_hero"
+      class="rounded-[20px] sm:rounded-[24px] p-4 sm:p-8 text-white shadow-[var(--shadow-hero)]"
+      style="background: linear-gradient(135deg, #0E4F3C 0%, #09382A 100%);"
+    >
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs font-semibold">
+        <span class="rounded-full px-2.5 py-0.5 sm:px-3 sm:py-1" style="background: rgba(159, 232, 112, 0.2); color: #9FE870;">
+          Enedis CACSI · NF C 15-100 · France {DATA_YEAR}
+        </span>
+        <span class="rounded-full px-2.5 py-0.5 sm:px-3 sm:py-1 font-mono" style="background: rgba(255,255,255,0.1); color: #E9F9DF;">
+          PVGIS : {city.yieldPerKwp.toLocaleString('fr-FR')} kWh/kWc · EDF {formatTariff(city.defaultTariff, city.currency)}
+        </span>
+      </div>
+
+      <h1 class="mt-2.5 sm:mt-3.5 font-display text-xl sm:text-4xl font-extrabold tracking-tight leading-[1.12]">
+        Kit Solaire Plug &amp; Play à {city.localName} ({DATA_YEAR}) : Rentabilité &amp; Batterie
+      </h1>
+
+      <p class="mt-2 sm:mt-3 max-w-3xl text-xs sm:text-base leading-relaxed" style="color: #E2F2EC;">
+        À <strong>{city.localName}</strong>, l’ensoleillement PVGIS atteint <strong class="font-mono">{city.yieldPerKwp.toLocaleString('fr-FR')} kWh/kWc</strong>/an au tarif EDF <strong class="font-mono">{formatTariff(city.defaultTariff, city.currency)}</strong> (kit 880Wc nu : <strong class="font-mono">{bare880.paybackYears.toFixed(1)} ans</strong>).
+      </p>
+
+      {city.frInsight && (
+        <p class="hidden sm:block mt-2 max-w-3xl text-sm leading-relaxed" style="color: #C3DED4;">
+          {city.frInsight}
+        </p>
+      )}
+
+      <div class="mt-3.5 sm:mt-5 flex flex-wrap items-center gap-2.5">
+        <a
+          href="#calculator"
+          class="ui-btn-primary spring-press inline-flex items-center gap-1.5 px-4 py-2 sm:px-5 sm:py-2.5 text-xs sm:text-sm font-extrabold"
+        >
+          Simuler {city.localName} en direct ↓
+        </a>
+        <a
+          href="/fr/villes/"
+          class="rounded-full px-3.5 py-2 text-xs font-bold transition hover:bg-white/20"
+          style="background: rgba(255,255,255,0.12); color: #FFFFFF;"
+        >
+          Toutes les villes FR →
+        </a>
+      </div>
+
+      <div class="mt-4 sm:mt-5 grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
+        <div class="rounded-xl sm:rounded-2xl p-3 sm:p-4" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[10px] sm:text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">Choix Recommandé</div>
+          <div class="mt-1 font-display text-sm sm:text-base font-bold leading-snug" style="color: #9FE870;">
+            {recResult.system.label.fr}
+          </div>
+          <div class="mt-0.5 font-mono text-[11px] sm:text-xs" style="color: #D7EBE3;">
+            ~{formatMoney(recResult.upfrontCostLocal, city.currency)} prix estimé
+          </div>
+        </div>
+
+        <div class="rounded-xl sm:rounded-2xl p-3 sm:p-4" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[10px] sm:text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">Temps de Retour</div>
+          <div class="mt-1 font-mono text-xl sm:text-3xl font-extrabold tabular-nums" style="color: #9FE870;">
+            {recResult.paybackYears.toFixed(1)} ans
+          </div>
+          <div class="mt-0.5 text-[11px] sm:text-xs" style="color: #D7EBE3;">
+            {formatMoney(Math.round(recResult.year1SavingsLocal), city.currency)}/an dès l’an 1
+          </div>
+        </div>
+
+        <div class="rounded-xl sm:rounded-2xl p-3 sm:p-4" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[10px] sm:text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">Gain Net 10 Ans</div>
+          <div class="mt-1 font-mono text-xl sm:text-3xl font-extrabold tabular-nums text-white">
+            +{formatMoney(recResult.tenYearNetLocal, city.currency)}
+          </div>
+          <div class="mt-0.5 font-mono text-[11px] sm:text-xs" style="color: #D7EBE3;">
+            {recResult.netAnnualKwh.toLocaleString('fr-FR')} kWh/an ({recResult.effectiveSelfUsePct} % autoconso)
+          </div>
+        </div>
+
+        <div class="rounded-xl sm:rounded-2xl p-3 sm:p-4" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);">
+          <div class="text-[10px] sm:text-[11px] uppercase tracking-wider" style="color: #B7D9CC;">Démarche Enedis</div>
+          <div class="mt-1 font-mono text-lg sm:text-2xl font-extrabold text-white">
+            CACSI 0 €
+          </div>
+          <div class="mt-0.5 text-[11px] sm:text-xs" style="color: #D7EBE3;">
+            Déclaration en ligne sans injection
+          </div>
+        </div>
+      </div>
+
+      <p class="hidden sm:block mt-4 text-xs leading-relaxed" style="color: #C3DED4;">
+        <strong>Cadre France :</strong> Déclaration CACSI obligatoire et gratuite auprès d’Enedis (compteur Linky) et respect de la norme NF C 15-100 sur circuit dédié (≤ 800 à 900W par prise).
+      </p>
+    </section>
+
+    <!-- LIVE Embedded Interactive Simulator -->
+    <section id="calculator" data-track-sec="fr_city_simulator" class="space-y-3">
+      <div class="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+            Simulateur Solaire Interactif pour {city.localName}
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            Ajustez votre tarif EDF (Base, HP/HC ou Tempo), votre ombrage balcon et votre talon de consommation en direct.
+          </p>
+        </div>
+        <a href="/fr/villes/" class="text-xs font-bold underline underline-offset-4" style="color: var(--forest);">
+          Voir le comparatif des 6 villes françaises →
+        </a>
+      </div>
+      <SolarPaybackApp locale="fr" initialCity={city.slug} initialSystem="balcony800" initialOrient="south" />
+    </section>
+
+    <!-- 6-Tier French Payback Table -->
+    <section data-track-sec="fr_city_payback_matrix" class="space-y-4">
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="font-display text-2xl sm:text-3xl font-bold" style="color: var(--ink-primary);">
+            Tableau de Rentabilité 6 Configurations à {city.localName}
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            Calculé pour une pose Sud 30°, Tarif Bleu EDF {formatTariff(city.defaultTariff, city.currency)}, 58 % d’usage en journée et +2,5 %/an d’inflation électrique.
+          </p>
+        </div>
+        <a href="/resources/kit-solaire-plug-and-play-rentabilite-france-2026/" class="text-xs font-bold underline underline-offset-4" style="color: var(--forest);">
+          Méthodologie France &amp; CACSI →
+        </a>
+      </div>
+
+      <div class="overflow-x-auto rounded-[18px] border shadow-[var(--shadow-soft)]" style="border-color: var(--border-subtle); background: #FFFFFF;">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr style="background: var(--bg-mist); color: var(--ink-secondary); border-bottom: 1px solid var(--border-subtle);">
+              <th class="px-4 py-3.5 font-bold">Configuration</th>
+              <th class="px-4 py-3.5 font-bold">Budget Estimé</th>
+              <th class="px-4 py-3.5 font-bold">Production / An</th>
+              <th class="px-4 py-3.5 font-bold">Économie An 1</th>
+              <th class="px-4 py-3.5 font-bold">Retour</th>
+              <th class="px-4 py-3.5 font-bold">Gain Net 10 Ans</th>
+              <th class="px-4 py-3.5 font-bold">Verdict Batterie</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--border-subtle);">
+            {tierResults.map((r) => {
+              const isRec = r.system.key === recommendedSystem;
+              const verdictText = !r.batteryComparison.hasBattery
+                ? 'Sans batterie (réf.)'
+                : r.batteryComparison.verdict === 'worth-it'
+                  ? `Rentable (${r.batteryComparison.marginalPaybackYears.toFixed(1)} ans accu)`
+                  : r.batteryComparison.verdict === 'borderline'
+                    ? `Limite (${r.batteryComparison.marginalPaybackYears.toFixed(1)} ans accu)`
+                    : `Éviter la batterie (${r.batteryComparison.marginalPaybackYears.toFixed(1)} ans)`;
+              const pillStyle = !r.batteryComparison.hasBattery
+                ? 'background: #F2F7F5; color: #0E4F3C;'
+                : r.batteryComparison.verdict === 'worth-it'
+                  ? 'background: #E9F9DF; color: #09382A;'
+                  : r.batteryComparison.verdict === 'borderline'
+                    ? 'background: #FEF3C7; color: #92400E;'
+                    : 'background: #FEE2E2; color: #991B1B;';
+
+              return (
+                <tr class={isRec ? 'bg-[#F3FBF0]' : 'hover:bg-[#F9FCFB]'}>
+                  <td class="px-4 py-3.5">
+                    <div class="font-bold flex items-center gap-2" style="color: var(--ink-primary);">
+                      <span>{r.system.label.fr}</span>
+                      {isRec && (
+                        <span class="rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase" style="background: #9FE870; color: #09382A;">
+                          Top Choix
+                        </span>
+                      )}
+                    </div>
+                    <div class="text-[11px] font-mono mt-0.5" style="color: var(--ink-muted);">
+                      {r.system.shortTag.fr} · {r.effectiveSelfUsePct} % autoconso
+                      {r.clippingLossPct > 0 ? ` · ${r.clippingLossPct} % bridage 800W` : ''}
+                    </div>
+                  </td>
+                  <td class="px-4 py-3.5 font-mono tabular-nums font-semibold">
+                    {formatMoney(r.upfrontCostLocal, city.currency)}
+                  </td>
+                  <td class="px-4 py-3.5 font-mono tabular-nums">
+                    {r.netAnnualKwh.toLocaleString('fr-FR')} kWh
+                  </td>
+                  <td class="px-4 py-3.5 font-mono tabular-nums font-semibold" style="color: var(--forest);">
+                    {formatMoney(Math.round(r.year1SavingsLocal), city.currency)}/an
+                  </td>
+                  <td class="px-4 py-3.5 font-mono tabular-nums font-extrabold" style="color: var(--ink-primary);">
+                    {r.paybackYears.toFixed(1)} ans
+                  </td>
+                  <td
+                    class="px-4 py-3.5 font-mono tabular-nums font-bold"
+                    style={`color: ${r.tenYearNetLocal >= 0 ? '#0E4F3C' : '#991B1B'};`}
+                  >
+                    {r.tenYearNetLocal >= 0 ? '+' : ''}{formatMoney(r.tenYearNetLocal, city.currency)}
+                  </td>
+                  <td class="px-4 py-3.5">
+                    <span class="inline-block rounded-full px-2.5 py-1 text-[11px] font-bold whitespace-nowrap" style={pillStyle}>
+                      {verdictText}
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Pure-CSS 12-Month Harvest Bars -->
+    <section
+      data-track-sec="fr_city_monthly_chart"
+      class="rounded-[20px] p-6 sm:p-8 space-y-5"
+      style="background: var(--bg-mist); border: 1px solid var(--border-subtle);"
+    >
+      <div class="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+            Production Solaire sur 12 Mois à {city.localName} ({recResult.system.label.fr})
+          </h2>
+          <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+            Le pic mensuel atteint <strong class="font-mono">{Math.round(peakMonth.kwh)} kWh</strong> ({formatMoney(Math.round(peakMonth.creditLocal), city.currency)}) en <strong>{peakMonth.full.fr}</strong> contre <strong class="font-mono">{Math.round(minMonth.kwh)} kWh</strong> en <strong>{minMonth.full.fr}</strong>. De mai à août, le kit produit <strong class="font-mono">{summerSharePct} %</strong> du total annuel ({summerKwh.toLocaleString('fr-FR')} kWh vs {winterKwh.toLocaleString('fr-FR')} kWh en hiver).
+          </p>
+        </div>
+        <div class="flex items-center gap-3 text-[11px] font-semibold" style="color: var(--ink-secondary);">
+          <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm" style="background: #9FE870; border: 1px solid #0E4F3C;"></span>Pic</span>
+          <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm" style="background: #0E4F3C;"></span>Été</span>
+          <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm" style="background: #2C7A62;"></span>Mi-saison</span>
+          <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-sm" style="background: #8AA89E;"></span>Hiver</span>
+        </div>
+      </div>
+
+      <div class="rounded-2xl bg-white p-4 sm:p-6 border" style="border-color: var(--border-subtle);">
+        <div class="grid grid-cols-6 sm:grid-cols-12 gap-2 sm:gap-2.5 items-end" style="min-height: 210px;">
+          {recResult.monthly.map((m) => {
+            const pct = Math.max(12, Math.round((m.kwh / Math.max(1, recResult.maxMonthKwh)) * 100));
+            const isPeak = m.idx === recResult.peakMonthIdx;
+            const barColor = isPeak
+              ? '#9FE870'
+              : m.season === 'summer'
+                ? '#0E4F3C'
+                : m.season === 'shoulder'
+                  ? '#2C7A62'
+                  : '#8AA89E';
+            return (
+              <div class="flex flex-col items-center gap-1.5">
+                <span class="font-mono text-[10px] font-bold tabular-nums" style="color: var(--ink-primary);">
+                  {Math.round(m.kwh)}
+                </span>
+                <div class="w-full flex items-end justify-center" style="height: 128px;">
+                  <div
+                    class="w-full max-w-[34px] rounded-t-lg transition-all"
+                    style={`height: ${pct}%; background: ${barColor}; ${isPeak ? 'border: 1.5px solid #0E4F3C;' : ''}`}
+                    title={`${m.full.fr} : ${Math.round(m.kwh)} kWh (${formatMoney(Math.round(m.creditLocal), city.currency)})`}
+                  />
+                </div>
+                <span class="text-[11px] font-bold" style="color: var(--ink-primary);">{m.short.fr}</span>
+                <span class="font-mono text-[10px] tabular-nums" style="color: var(--ink-muted);">
+                  {formatMoney(Math.round(m.creditLocal), city.currency)}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+
+    <!-- Orientation Math + Native Walk-Away Block -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <section
+        data-track-sec="fr_city_orientation"
+        class="rounded-[20px] p-6 space-y-4 bg-white border"
+        style="border-color: var(--border-subtle);"
+      >
+        <h2 class="font-display text-xl font-bold" style="color: var(--ink-primary);">
+          Impact de l’Orientation &amp; de l’Inclinaison à {city.localName}
+        </h2>
+        <p class="text-sm leading-relaxed" style="color: var(--ink-secondary);">
+          Rendement et temps de retour pour un kit <strong>{orientSouth.system.label.fr}</strong> selon votre type de pose (jardin, terrasse ou garde-corps) :
+        </p>
+        <ul class="space-y-2.5 text-sm">
+          <li class="rounded-xl p-3.5" style="background: var(--bg-mist);">
+            <div class="flex items-center justify-between font-bold" style="color: var(--ink-primary);">
+              <span>{ORIENTATIONS.south.label.fr} (100 % référence)</span>
+              <span class="font-mono" style="color: var(--forest);">{orientSouth.paybackYears.toFixed(1)} ans</span>
+            </div>
+            <p class="mt-1 text-xs" style="color: var(--ink-secondary);">
+              {orientSouth.netAnnualKwh.toLocaleString('fr-FR')} kWh/an nets ({orientSouth.clippingLossPct} % bridage) → {formatMoney(Math.round(orientSouth.year1SavingsLocal), city.currency)}/an économisés.
+            </p>
+          </li>
+          <li class="rounded-xl p-3.5" style="background: var(--bg-mist);">
+            <div class="flex items-center justify-between font-bold" style="color: var(--ink-primary);">
+              <span>{ORIENTATIONS.eastwest.label.fr} (86 % rendement, +7 % autoconso)</span>
+              <span class="font-mono" style="color: var(--forest);">{orientEastWest.paybackYears.toFixed(1)} ans</span>
+            </div>
+            <p class="mt-1 text-xs" style="color: var(--ink-secondary);">
+              {orientEastWest.netAnnualKwh.toLocaleString('fr-FR')} kWh/an nets ({orientEastWest.clippingLossPct} % bridage) → {formatMoney(Math.round(orientEastWest.year1SavingsLocal), city.currency)}/an lissés du matin au soir.
+            </p>
+          </li>
+          <li class="rounded-xl p-3.5" style="background: var(--bg-mist);">
+            <div class="flex items-center justify-between font-bold" style="color: var(--ink-primary);">
+              <span>{ORIENTATIONS.balcony90.label.fr} (71 % vertical)</span>
+              <span class="font-mono" style="color: var(--forest);">{orientVert.paybackYears.toFixed(1)} ans</span>
+            </div>
+            <p class="mt-1 text-xs" style="color: var(--ink-secondary);">
+              {orientVert.netAnnualKwh.toLocaleString('fr-FR')} kWh/an nets → {formatMoney(Math.round(orientVert.year1SavingsLocal), city.currency)}/an avec une prise au vent réduite.
+            </p>
+          </li>
+        </ul>
+      </section>
+
+      <!-- Native Walk-Away Block -->
+      <section
+        data-track-sec="fr_city_walk_away"
+        class="rounded-[20px] p-6 space-y-4"
+        style="background: #FFFBF0; border: 1px solid #F59E0B;"
+      >
+        <div class="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wider" style="background: #FEF3C7; color: #92400E;">
+          Avis Honnête · {city.localName}
+        </div>
+        <h2 class="font-display text-xl font-bold" style="color: #78350F;">
+          Quand éviter la batterie à {city.localName}
+        </h2>
+        <ul class="space-y-3 text-sm leading-relaxed" style="color: #451A03;">
+          {walkAwayPoints.map((pt) => (
+            <li class="flex gap-2.5">
+              <span class="font-mono font-bold mt-0.5" style="color: #B45309;">✕</span>
+              <span>{pt}</span>
+            </li>
+          ))}
+          <li class="flex gap-2.5">
+            <span class="font-mono font-bold mt-0.5" style="color: #B45309;">✕</span>
+            <span>
+              Bilan net sur 10 ans à {city.localName} : un kit 880Wc nu génère <strong class="font-mono">{formatMoney(bare880.tenYearNetLocal, city.currency)}</strong> net, contre <strong class="font-mono">{formatMoney(bat32.tenYearNetLocal, city.currency)}</strong> pour 2 000Wc + 3,2 kWh (écart net batterie face à 2 000Wc nu : <strong class="font-mono">{bat32.batteryComparison.tenYearDeltaLocal >= 0 ? '+' : ''}{formatMoney(bat32.batteryComparison.tenYearDeltaLocal, city.currency)}</strong>).
+            </span>
+          </li>
+        </ul>
+        <div class="pt-1">
+          <a href="#calculator" class="text-xs font-bold underline underline-offset-4" style="color: #92400E;">
+            Tester votre propre tarif EDF et ombrage ci-dessus ↑
+          </a>
+        </div>
+      </section>
+    </div>
+
+    <!-- Winner-First Regional FR Hardware Cards -->
+    <section data-track-sec="fr_city_hardware" class="space-y-4">
+      <div>
+        <h2 class="font-display text-2xl sm:text-3xl font-bold" style="color: var(--ink-primary);">
+          Meilleurs Kits Solaires &amp; Batteries {DATA_YEAR} pour {city.localName}
+        </h2>
+        <p class="mt-1 text-sm" style="color: var(--ink-secondary);">
+          Sélection classée pour le réseau français 230V (déclaration CACSI Enedis, compatibilité prises connectées et Shelly Pro 3EM).
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {frKits.map((item, idx) => (
+          <article
+            class="rounded-[18px] p-5 flex flex-col justify-between gap-4 bg-white border shadow-[var(--shadow-soft)]"
+            style={`border-color: ${idx === 0 ? '#0E4F3C' : 'var(--border-subtle)'};`}
+          >
+            <div class="space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <span
+                  class="rounded-full px-2.5 py-1 text-[11px] font-extrabold"
+                  style={idx === 0 ? 'background: #9FE870; color: #09382A;' : 'background: #F2F7F5; color: #0E4F3C;'}
+                >
+                  {item.badgeFr}
+                </span>
+                <span class="font-mono text-xs font-bold" style="color: var(--ink-primary);">
+                  {item.spec.priceEur}
+                </span>
+              </div>
+
+              <div>
+                <h3 class="font-display text-lg font-bold" style="color: var(--ink-primary);">
+                  {item.spec.brand} : {item.spec.flagshipModel}
+                </h3>
+                <p class="mt-1 text-xs leading-relaxed" style="color: var(--ink-secondary);">
+                  {item.pitchFr}
+                </p>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 text-[11px] font-mono rounded-xl p-2.5" style="background: var(--bg-mist);">
+                <div>Entrée PV : <strong>{item.spec.maxSolarInputW}W</strong></div>
+                <div>MPPT : <strong>{item.spec.mpptCount}</strong></div>
+                <div>Batterie : <strong>{item.spec.baseBatteryKwh}–{item.spec.maxBatteryKwh} kWh</strong></div>
+                <div>Garantie : <strong>{item.spec.warrantyYears} ans</strong></div>
+              </div>
+
+              <p class="text-[11px] leading-relaxed" style="color: var(--ink-muted);">
+                <strong>À éviter si :</strong> {item.skipFr}
+              </p>
+            </div>
+
+            <a
+              href={`/api/go?p=${item.affSlug}&pos=fr_city_${city.slug}`}
+              target="_blank"
+              rel="sponsored nofollow noopener"
+              class={`w-full text-center py-2.5 px-4 text-xs font-extrabold ${idx === 0 ? 'ui-btn-primary' : 'ui-btn-forest'}`}
+            >
+              Voir {item.spec.brand} France →
+            </a>
+          </article>
+        ))}
+      </div>
+
+      <p class="text-[11px] leading-relaxed" style="color: var(--ink-muted);">
+        <strong>Transparence éditoriale :</strong> WattReturn est 100 % gratuit et indépendant. Les liens marchands via <code>/api/go</code> sont affiliés et peuvent nous rémunérer sans aucun surcoût pour vous.
+      </p>
+    </section>
+
+    <!-- FAQ -->
+    <section data-track-sec="fr_city_faq" class="space-y-4">
+      <h2 class="font-display text-2xl font-bold" style="color: var(--ink-primary);">
+        Questions Fréquentes : Kit Solaire à {city.localName} ({DATA_YEAR})
+      </h2>
+      <div class="space-y-3">
+        {faqs.map((f) => (
+          <details class="rounded-2xl bg-white p-5 border" style="border-color: var(--border-subtle);" open>
+            <summary class="cursor-pointer font-display text-base font-bold list-none flex items-center justify-between gap-2" style="color: var(--ink-primary);">
+              <span>{f.q}</span>
+              <span class="font-mono text-xs" style="color: var(--forest);">+</span>
+            </summary>
+            <p class="mt-2.5 text-sm leading-relaxed" style="color: var(--ink-secondary);">
+              {f.a}
+            </p>
+          </details>
+        ))}
+      </div>
+    </section>
+
+    <!-- Internal Links -->
+    <section data-track-sec="fr_city_internal_links" class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+      <div class="rounded-[18px] p-5 space-y-3" style="background: var(--bg-mist); border: 1px solid var(--border-subtle);">
+        <h2 class="font-display text-lg font-bold" style="color: var(--ink-primary);">
+          Autres Villes Françaises
+        </h2>
+        <div class="grid grid-cols-2 gap-2">
+          {siblingCities.map((sc) => (
+            <a
+              href={`/fr/villes/${sc.slug}/`}
+              class="rounded-xl bg-white px-3 py-2.5 text-xs font-semibold border hover:border-[#0E4F3C] transition flex items-center justify-between"
+              style="border-color: var(--border-subtle); color: var(--ink-primary);"
+            >
+              <span>{sc.localName}</span>
+              <span class="font-mono text-[11px]" style="color: var(--forest);">{sc.yieldPerKwp}</span>
+            </a>
+          ))}
+        </div>
+        <div class="flex flex-wrap items-center gap-4 text-xs font-bold">
+          <a href="/fr/" class="underline underline-offset-2" style="color: var(--forest);">
+            Retour au Simulateur FR →
+          </a>
+          <a href={`/cities/${city.slug}/`} hreflang="en" class="underline underline-offset-2" style="color: var(--ink-muted);">
+            English version ({city.name}) →
+          </a>
+        </div>
+      </div>
+
+      <div class="rounded-[18px] p-5 space-y-3" style="background: var(--bg-mist); border: 1px solid var(--border-subtle);">
+        <h2 class="font-display text-lg font-bold" style="color: var(--ink-primary);">
+          Guides &amp; Comparatifs Utiles
+        </h2>
+        <ul class="space-y-2.5 text-xs">
+          <li>
+            <a href="/resources/kit-solaire-plug-and-play-rentabilite-france-2026/" class="font-bold hover:underline" style="color: var(--forest);">
+              ▤ Kit Solaire Plug &amp; Play en France (2026) : Vraie Rentabilité EDF
+            </a>
+          </li>
+          <li>
+            <a href="/fr/comparatif/anker-solix-vs-ecoflow/" class="font-semibold hover:underline" style="color: var(--ink-primary);">
+              ⚖ Anker SOLIX vs EcoFlow STREAM : Comparatif &amp; ROI (FR)
+            </a>
+          </li>
+          <li>
+            <a href="/fr/comparatif/anker-solix-vs-zendure/" class="font-semibold hover:underline" style="color: var(--ink-primary);">
+              ⚖ Anker SOLIX vs Zendure SolarFlow : Coût au kWh &amp; Tempo (FR)
+            </a>
+          </li>
+          <li>
+            <a href="/fr/villes/" class="font-semibold hover:underline" style="color: var(--ink-primary);">
+              ▤ Tableau Comparatif Paris, Lyon, Marseille, Toulouse, Bordeaux &amp; Lille
+            </a>
+          </li>
+        </ul>
+      </div>
+    </section>
+  </div>
+</BaseLayout>
